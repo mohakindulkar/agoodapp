@@ -58,6 +58,9 @@ public class GameService extends Service {
     private boolean wideActive;            // screen is currently narrowed + stretched
     private volatile boolean gameOnScreen;
 
+    private static volatile boolean sRunning;
+    static boolean isRunning() { return sRunning; }
+
     @Override public IBinder onBind(Intent i) { return null; }
 
     public static void start(Context c) {
@@ -73,6 +76,7 @@ public class GameService extends Service {
         startForeground(1, notification());
         if (running) return START_NOT_STICKY;
         running = true;
+        sRunning = true;
         prefs = new Prefs(this);
         game = prefs.game();
         wideWanted = prefs.wide();
@@ -90,7 +94,7 @@ public class GameService extends Service {
         return new Notification.Builder(this, CH)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle("STAGE ZTUNE active")
-                .setContentText("Restores your screen when you leave the game")
+                .setContentText("Screen and blocked apps go back to normal when the game closes")
                 .addAction(new Notification.Action.Builder(null, "Stop & restore", pi).build())
                 .setOngoing(true)
                 .build();
@@ -102,12 +106,13 @@ public class GameService extends Service {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 
-    private TextView chip(String text, int color) {
+    private TextView chip(String text, int color, float size) {
         TextView t = new TextView(this);
-        t.setTextSize(12);
+        t.setTextSize(size);
         t.setText(text);
         t.setTextColor(color);
-        t.setPadding(dp(8), dp(2), dp(2), dp(2));
+        t.setIncludeFontPadding(false);
+        t.setPadding(dp(9), dp(1), dp(1), dp(1));
         return t;
     }
 
@@ -124,19 +129,23 @@ public class GameService extends Service {
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0x99000000);
-        bg.setCornerRadius(dp(8));
+        bg.setColor(0x80000000);
+        bg.setCornerRadius(dp(20));
         box.setBackground(bg);
-        box.setPadding(dp(6), dp(2), dp(6), dp(2));
+        box.setPadding(dp(8), dp(3), dp(8), dp(3));
 
         fpsText = new TextView(this);
-        fpsText.setTextColor(Color.GREEN);
-        fpsText.setTextSize(12);
-        fpsText.setText(wantFps ? "FPS …" : "⠿");
+        fpsText.setTextColor(0xFF7CFFA0);
+        fpsText.setTextSize(13);
+        fpsText.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+        fpsText.setIncludeFontPadding(false);
+        fpsText.setMinWidth(dp(18));
+        fpsText.setGravity(Gravity.CENTER);
+        fpsText.setText(wantFps ? "–" : "⠿");
         box.addView(fpsText);
 
         if (wantWide) {
-            wideBtn = chip("WIDE", Color.LTGRAY);
+            wideBtn = chip("⇔", Color.LTGRAY, 15);
             wideBtn.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     wideWanted = !wideWanted;
@@ -148,7 +157,7 @@ public class GameService extends Service {
             updateWideLabel();
 
             // Edge back-swipes don't work while the screen is stretched, so offer a back key.
-            TextView back = chip("◀ BACK", Color.WHITE);
+            TextView back = chip("‹", Color.WHITE, 18);
             back.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     new Thread(new Runnable() { public void run() { Sh.run("input keyevent 4"); } }).start();
@@ -192,8 +201,7 @@ public class GameService extends Service {
 
     private void updateWideLabel() {
         if (wideBtn == null) return;
-        wideBtn.setText(wideWanted ? "WIDE ✓" : "WIDE");
-        wideBtn.setTextColor(wideWanted ? Color.CYAN : Color.LTGRAY);
+        wideBtn.setTextColor(wideWanted ? 0xFF7CD8FF : 0x80FFFFFF);
     }
 
     private void setOverlayVisible(final boolean v) {
@@ -296,7 +304,7 @@ public class GameService extends Service {
 
     private void monitor() {
         long t0 = System.currentTimeMillis();
-        long lastOnScreen = 0, lastAliveCheck = 0;
+        long lastOnScreen = 0, lastAliveCheck = 0, lastBlockCheck = 0;
         boolean seen = false, alive = false;
         int deadChecks = 0;
         while (running) {
@@ -319,6 +327,11 @@ public class GameService extends Service {
                 else if (!seen && now - t0 > 90_000) break;              // never started
             }
 
+            if (now - lastBlockCheck > 5000) {
+                lastBlockCheck = now;
+                Boost.enforceBlock(this, fg);
+            }
+
             // Short grace period so a quick dialog / notification shade doesn't flip the screen.
             boolean show = onScreen || (now - lastOnScreen < 1200 && lastOnScreen != 0);
             if (show != gameOnScreen) {
@@ -338,9 +351,9 @@ public class GameService extends Service {
         while (running) {
             if (!gameOnScreen) { sleep(1000); continue; }
             int fps = reader.read();
-            if (fps >= 0) { noData = 0; setFps("FPS " + fps); }
+            if (fps >= 0) { noData = 0; setFps(String.valueOf(fps)); }
             else {
-                setFps("FPS --");
+                setFps("–");
                 if (++noData == 10 && !diagSaved) {
                     diagSaved = true;
                     prefs.fpsDiag(FpsReader.diagnose(game));
@@ -361,6 +374,7 @@ public class GameService extends Service {
 
     private void stopAll() {
         running = false;
+        sRunning = false;
         gameOnScreen = false;
         if (overlay != null) {
             try { wm.removeView(overlay); } catch (Throwable ignored) { }
@@ -374,6 +388,7 @@ public class GameService extends Service {
                     wideActive = false;
                 }
                 if (prefs != null && prefs.savedSize() != null) Boost.restoreSize(GameService.this, logger);
+                Boost.unblockApps(GameService.this);
             }
         }).start();
         stopForeground(true);

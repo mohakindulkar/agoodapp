@@ -30,6 +30,9 @@ public class PlayActivity extends Activity {
                         if (ok) {
                             Intent i = getPackageManager().getLaunchIntentForPackage(new Prefs(PlayActivity.this).game());
                             if (i != null) {
+                                long f = Boost.lastFreed;
+                                Toast.makeText(PlayActivity.this, "Free RAM " + Boost.gb(Boost.freeRam(PlayActivity.this))
+                                        + (f > 0 ? "  (+" + Boost.gb(f) + ")" : ""), Toast.LENGTH_SHORT).show();
                                 GameService.start(PlayActivity.this);
                                 startActivity(i);
                             } else {

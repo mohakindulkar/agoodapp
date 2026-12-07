@@ -45,4 +45,12 @@ public final class Prefs {
 
     public String fpsDiag() { return p.getString("fpsdiag", ""); }
     public void fpsDiag(String v) { p.edit().putString("fpsdiag", v).apply(); }
+
+    /** Apps kept closed for the whole session (background running blocked). */
+    public Set<String> blacklist() { return new HashSet<String>(p.getStringSet("bl", new HashSet<String>())); }
+    public void blacklist(Set<String> v) { p.edit().putStringSet("bl", new HashSet<String>(v)).apply(); }
+
+    /** Apps whose background running we blocked and must allow again ("" = none). */
+    public Set<String> blockedNow() { return new HashSet<String>(p.getStringSet("blockedNow", new HashSet<String>())); }
+    public void blockedNow(Set<String> v) { p.edit().putStringSet("blockedNow", new HashSet<String>(v)).apply(); }
 }

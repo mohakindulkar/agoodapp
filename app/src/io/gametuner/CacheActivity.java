@@ -41,7 +41,7 @@ public class CacheActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout list;
     private TextView summary;
-    private Button scanBtn, clearBtn, trimBtn;
+    private TextView scanBtn, clearBtn, trimBtn;
     private boolean includeSystem = true;
     private final List<Item> items = new ArrayList<Item>();
 
@@ -56,42 +56,36 @@ public class CacheActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(8));
+        u = new Ui(this);
+        u.window(this);
+        LinearLayout root = u.column();
+        root.setPadding(u.dp(16), u.dp(24), u.dp(16), u.dp(8));
 
-        TextView title = new TextView(this);
-        title.setText("App cache cleaner");
-        title.setTextSize(22);
+        TextView title = u.text("Cache cleaner", 32, u.onSurface, true);
+        title.setPadding(u.dp(4), 0, 0, u.dp(10));
         root.addView(title);
 
-        summary = new TextView(this);
-        summary.setPadding(0, dp(6), 0, dp(6));
-        summary.setText("Tap Scan.");
-        root.addView(summary);
+        LinearLayout top = u.column();
+        top.setBackground(u.round(u.primaryContainer, 28));
+        top.setPadding(u.dp(20), u.dp(18), u.dp(20), u.dp(18));
+        summary = u.text("Scanning…", 15, u.onPrimaryContainer, true);
+        top.addView(summary);
+        LinearLayout row = u.row();
+        scanBtn = btn(row, "Scan", Ui.OUTLINED);
+        clearBtn = btn(row, "Clear selected", Ui.FILLED);
+        top.addView(row);
+        trimBtn = u.button(top, "Clear ALL (system trim)", Ui.TONAL, noop);
+        root.addView(top);
 
-        CheckBox sys = new CheckBox(this);
-        sys.setText("Include system apps");
-        sys.setChecked(true);
-        sys.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            public void onCheckedChanged(CompoundButton c, boolean v) { includeSystem = v; render(); }
+        LinearLayout opts = u.column();
+        opts.setPadding(u.dp(8), u.dp(4), u.dp(8), 0);
+        u.switchRow(opts, "Include system apps", null, true, new M3Switch.Listener() {
+            public void onChange(boolean on) { includeSystem = on; render(); }
         });
-        root.addView(sys);
-
-        LinearLayout row = new LinearLayout(this);
-        scanBtn = btn(row, "Scan");
-        clearBtn = btn(row, "Clear selected");
-        trimBtn = btn(row, "Clear ALL");
-        root.addView(row);
-
-        TextView note = new TextView(this);
-        note.setTextSize(11);
-        note.setTextColor(Color.GRAY);
-        note.setText("Cache is temporary data that apps rebuild when needed, so clearing it loses no logins or "
-                + "app data. It frees storage but does not make the phone faster, and apps refill it over time. "
-                + "The game is unticked by default: clearing its cache can cause stutter in the first match while "
-                + "it rebuilds.");
-        root.addView(note);
+        u.note(opts, "Cache is temporary data apps rebuild when needed. Clearing it deletes no logins or app "
+                + "data. It frees storage but won't speed up the phone, and apps refill it over time. The game is "
+                + "unticked by default, because clearing its cache can cause stutter in the first match.");
+        root.addView(opts);
 
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
@@ -106,11 +100,15 @@ public class CacheActivity extends Activity {
         scan(null);
     }
 
-    private Button btn(LinearLayout row, String s) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setAllCaps(false);
-        row.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    private Ui u;
+    private final View.OnClickListener noop = new View.OnClickListener() { public void onClick(View v) {} };
+
+    private TextView btn(LinearLayout row, String s, int style) {
+        TextView b = u.button(null, s, style, noop);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, u.dp(52), 1f);
+        lp.topMargin = u.dp(12);
+        if (row.getChildCount() > 0) lp.leftMargin = u.dp(8);
+        row.addView(b, lp);
         return b;
     }
 
@@ -118,6 +116,8 @@ public class CacheActivity extends Activity {
         ui.post(new Runnable() {
             public void run() {
                 scanBtn.setEnabled(!on); clearBtn.setEnabled(!on); trimBtn.setEnabled(!on);
+                float a = on ? 0.5f : 1f;
+                scanBtn.setAlpha(a); clearBtn.setAlpha(a); trimBtn.setAlpha(a);
                 if (msg != null) summary.setText(msg);
             }
         });
@@ -194,7 +194,15 @@ public class CacheActivity extends Activity {
             if (it.checked) selected += it.cache;
             shown++;
             CheckBox cb = new CheckBox(this);
-            cb.setText(fmt(it.cache) + "   " + it.label + (it.system ? "  (system)" : ""));
+            cb.setText(fmt(it.cache) + "   " + it.label + (it.system ? "  · system" : ""));
+            cb.setTextColor(u.onSurface);
+            cb.setTextSize(14.5f);
+            cb.setButtonTintList(android.content.res.ColorStateList.valueOf(u.primary));
+            cb.setBackground(u.round(u.surfaceContainer, 18));
+            cb.setPadding(u.dp(8), u.dp(12), u.dp(12), u.dp(12));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.topMargin = u.dp(6);
+            cb.setLayoutParams(clp);
             cb.setChecked(it.checked);
             cb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(CompoundButton c, boolean v) { it.checked = v; updateSummary(); }

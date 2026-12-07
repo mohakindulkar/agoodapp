@@ -75,9 +75,22 @@ public final class Boost {
 
     // ---------- cleaner ----------
 
-    public static void cleanApps(Context c, Log log) {
+    /** Available RAM in bytes, as Android reports it. */
+    public static long freeRam(Context c) {
+        android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        return mi.availMem;
+    }
+
+    public static String gb(long bytes) {
+        return String.format(Locale.US, "%.1f GB", bytes / 1073741824.0);
+    }
+
+    /** Packages that must never be closed. */
+    private static Set<String> protectedPkgs(Context c) {
         Prefs p = new Prefs(c);
-        Set<String> keep = p.whitelist();
+        Set<String> keep = new HashSet<String>();
         keep.add(c.getPackageName());
         keep.add(p.game());
         keep.add("moe.shizuku.privileged.api");
@@ -85,6 +98,18 @@ public final class Boost {
         if (ime.contains("/")) keep.add(ime.substring(0, ime.indexOf('/')));
         String home = Sh.run("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1");
         if (home.contains("/")) keep.add(home.substring(0, home.indexOf('/')));
+        return keep;
+    }
+
+    /**
+     * Closes every running user app that is not on the Keep list, and measures the RAM freed.
+     * Returns {freeBefore, freeAfter}.
+     */
+    public static long[] cleanApps(Context c, Log log) {
+        Prefs p = new Prefs(c);
+        long before = freeRam(c);
+        Set<String> keep = protectedPkgs(c);
+        keep.addAll(p.whitelist());
 
         Set<String> running = new HashSet<String>();
         for (String name : Sh.run("ps -A -o NAME").split("\n")) {
@@ -103,7 +128,57 @@ public final class Boost {
         }
         cmd.append("am kill-all");
         Sh.run(cmd.toString());
-        log.log("Closed " + n + " running apps (+ cleared cached processes)");
+        try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
+        long after = freeRam(c);
+        log.log("Closed " + n + " apps. Free RAM " + gb(before) + " → " + gb(after)
+                + " (" + (after >= before ? "+" : "") + gb(after - before) + ")");
+        return new long[]{before, after};
+    }
+
+    // ---------- blocked apps (stay closed during the session) ----------
+
+    /** Stops blocked apps and stops them from running in the background until unblock(). */
+    public static void blockApps(Context c, Log log) {
+        Prefs p = new Prefs(c);
+        Set<String> bl = p.blacklist();
+        bl.removeAll(protectedPkgs(c));
+        if (bl.isEmpty()) return;
+        Set<String> changed = p.blockedNow();
+        StringBuilder cmd = new StringBuilder();
+        for (String pkg : bl) {
+            String cur = Sh.run("cmd appops get " + Sh.q(pkg) + " RUN_ANY_IN_BACKGROUND");
+            if (!cur.contains("ignore") && !cur.contains("deny")) changed.add(pkg);
+            cmd.append("cmd appops set ").append(Sh.q(pkg)).append(" RUN_ANY_IN_BACKGROUND ignore;")
+               .append("am force-stop ").append(Sh.q(pkg)).append(";");
+        }
+        p.blockedNow(changed);   // saved first, so a crash can still be undone later
+        Sh.run(cmd.toString());
+        log.log("Blocked " + bl.size() + " apps for this session");
+    }
+
+    /** Closes any blocked app that started again, unless it is on screen. */
+    public static void enforceBlock(Context c, String foreground) {
+        Set<String> bl = new Prefs(c).blacklist();
+        if (bl.isEmpty()) return;
+        StringBuilder cmd = new StringBuilder();
+        for (String pkg : bl) {
+            if (pkg.equals(foreground)) continue;
+            cmd.append("pidof ").append(Sh.q(pkg)).append(" >/dev/null && am force-stop ").append(Sh.q(pkg)).append(";");
+        }
+        if (cmd.length() > 0) Sh.run(cmd.toString() + "true");
+    }
+
+    /** Lets blocked apps run in the background again. Safe to call any time. */
+    public static void unblockApps(Context c) {
+        Prefs p = new Prefs(c);
+        Set<String> changed = p.blockedNow();
+        if (changed.isEmpty()) return;
+        StringBuilder cmd = new StringBuilder();
+        for (String pkg : changed) {
+            cmd.append("cmd appops set ").append(Sh.q(pkg)).append(" RUN_ANY_IN_BACKGROUND allow;");
+        }
+        Sh.run(cmd.toString() + "true");
+        p.blockedNow(new HashSet<String>());
     }
 
     // ---------- permissions for ourselves ----------
@@ -121,11 +196,18 @@ public final class Boost {
         selfGrant(c);
         log.log("Stopping game so new settings apply...");
         Sh.run("am force-stop " + Sh.q(p.game()));
-        if (p.clean()) cleanApps(c, log);
+        if (p.clean()) {
+            long[] r = cleanApps(c, log);
+            lastFreed = r[1] - r[0];
+        }
+        blockApps(c, log);
         applyScale(c, log);
         if (p.wide()) applyNarrow(c, log);
         return true;
     }
+
+    /** RAM freed by the last prepare(), for the launcher toast. */
+    public static volatile long lastFreed;
 
     private static String orOk(String s) { return s.isEmpty() ? "ok" : s; }
 }

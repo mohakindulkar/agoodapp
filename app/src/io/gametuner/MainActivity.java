@@ -1,41 +1,31 @@
 package io.gametuner;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
-import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Set;
 
 import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity implements Boost.Log {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Prefs prefs;
+    private Ui u;
     private LinearLayout root;
-    private TextView status, logView;
+    private TextView status, ramStat, scaleStat, wideStat, appsSub, logView;
+    private GradientDrawable statusDot;
+    private int cardIndex;
 
     private final Shizuku.OnRequestPermissionResultListener permListener =
             new Shizuku.OnRequestPermissionResultListener() {
@@ -50,6 +40,8 @@ public class MainActivity extends Activity implements Boost.Log {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = new Prefs(this);
+        u = new Ui(this);
+        u.window(this);
         Shizuku.addRequestPermissionResultListener(permListener);
         Shizuku.addBinderReceivedListenerSticky(binderListener);
         build();
@@ -66,210 +58,268 @@ public class MainActivity extends Activity implements Boost.Log {
     protected void onResume() {
         super.onResume();
         refreshStatus();
+        refreshStats();
+        if (appsSub != null) appsSub.setText(appsSummary());
     }
 
-    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
-
-    private TextView header(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(17);
-        t.setTextColor(0xFF4FC3F7);
-        t.setPadding(0, dp(18), 0, dp(4));
-        root.addView(t);
-        return t;
-    }
-
-    private TextView note(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(12);
-        t.setTextColor(Color.GRAY);
-        root.addView(t);
-        return t;
-    }
-
-    private Button button(String s, View.OnClickListener l) {
-        Button btn = new Button(this);
-        btn.setText(s);
-        btn.setAllCaps(false);
-        btn.setOnClickListener(l);
-        root.addView(btn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return btn;
+    private LinearLayout card(String title) {
+        LinearLayout c = u.card(root, title);
+        u.enter(c, cardIndex++);
+        return c;
     }
 
     private void build() {
         ScrollView sv = new ScrollView(this);
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(32));
+        sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        sv.setVerticalScrollBarEnabled(false);
+        root = u.column();
+        root.setPadding(u.dp(16), u.dp(28), u.dp(16), u.dp(40));
         sv.addView(root);
         setContentView(sv);
 
-        TextView title = new TextView(this);
-        title.setText("STAGE ZTUNE");
-        title.setTextSize(26);
+        // ---- Header
+        TextView title = u.display("STAGE\nZTUNE");
+        title.setPadding(u.dp(8), u.dp(8), 0, u.dp(10));
         root.addView(title);
+        u.enter(title, cardIndex++);
 
-        status = new TextView(this);
-        status.setPadding(0, dp(6), 0, dp(6));
-        root.addView(status);
-        button("Connect Shizuku", new View.OnClickListener() {
+        LinearLayout st = u.row();
+        st.setPadding(u.dp(14), u.dp(8), u.dp(16), u.dp(8));
+        st.setBackground(u.ripple(u.surfaceContainerHigh, 100, u.onSurface));
+        View dot = new View(this);
+        statusDot = u.round(u.outline, 100);
+        dot.setBackground(statusDot);
+        st.addView(dot, new LinearLayout.LayoutParams(u.dp(10), u.dp(10)));
+        status = u.text("Shizuku", 13.5f, u.onSurface, true);
+        status.setPadding(u.dp(10), 0, 0, 0);
+        st.addView(status);
+        st.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { connect(); }
+        });
+        Ui.press(st);
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stlp.leftMargin = u.dp(4);
+        root.addView(st, stlp);
+        u.enter(st, cardIndex++);
+
+        // ---- Hero
+        LinearLayout hero = u.card(root, null);
+        hero.setBackground(u.round(u.primaryContainer, 36));
+        hero.setPadding(u.dp(22), u.dp(22), u.dp(22), u.dp(22));
+        u.enter(hero, cardIndex++);
+        hero.addView(u.text("Ready to drop in", 24, u.onPrimaryContainer, true));
+        TextView sub = u.text("Clean RAM, apply your tweaks and launch the game", 13.5f, Ui.alpha(u.onPrimaryContainer, 0.8f), false);
+        sub.setPadding(0, u.dp(4), 0, u.dp(14));
+        hero.addView(sub);
+
+        LinearLayout stats = u.row();
+        ramStat = stat(stats, "RAM free", "–");
+        scaleStat = stat(stats, "Render", "–");
+        wideStat = stat(stats, "Wide", "–");
+        hero.addView(stats);
+
+        TextView play = u.text("▶   PLAY", 20, u.onPrimary, true);
+        play.setGravity(Gravity.CENTER);
+        play.setLetterSpacing(0.08f);
+        play.setBackground(u.ripple(u.primary, 100, u.onPrimary));
+        play.setClickable(true);
+        play.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (!Sh.binderAlive()) { log("Start Shizuku first."); return; }
-                if (Sh.ready()) { log("Already connected."); return; }
-                Shizuku.requestPermission(7);
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
+                boostAndLaunch();
+            }
+        });
+        Ui.press(play);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(68));
+        plp.topMargin = u.dp(18);
+        hero.addView(play, plp);
+
+        // ---- Performance
+        LinearLayout perf = card("PERFORMANCE");
+        u.sliderRow(perf, "Render resolution", 30, 100, 5, prefs.scale(), new M3Slider.Format() {
+            public String format(int v) { return v >= 100 ? "Native" : v + "%"; }
+        }, new M3Slider.Listener() {
+            public void onChange(int v, boolean user) { prefs.scale(v); refreshStats(); }
+        });
+        u.note(perf, "Android Game Mode downscale (same as TMPAD). Applied each time the game starts.");
+        u.switchRow(perf, "FPS counter", "Small number in the corner while playing", prefs.fps(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.fps(on); }
+        });
+
+        // ---- Wide
+        LinearLayout wide = card("WIDE SCREEN");
+        u.switchRow(wide, "Stretch the game", "Only while the game is on screen", prefs.wide(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.wide(on); refreshStats(); }
+        });
+        u.sliderRow(wide, "Stretch amount", 3, 25, 1, prefs.stretch(), new M3Slider.Format() {
+            public String format(int v) { return v + "%"; }
+        }, new M3Slider.Listener() {
+            public void onChange(int v, boolean user) { prefs.stretch(v); refreshStats(); }
+        });
+        u.note(wide, "In game the overlay has ⇔ to turn the stretch on or off and ‹ for back, because edge "
+                + "swipes don't register while the screen is stretched.");
+
+        // ---- Apps & memory
+        LinearLayout apps = card("APPS & MEMORY");
+        u.switchRow(apps, "Close apps before playing", "Everything except your Keep list", prefs.clean(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.clean(on); }
+        });
+        LinearLayout manage = u.row();
+        manage.setPadding(u.dp(16), u.dp(12), u.dp(12), u.dp(12));
+        manage.setBackground(u.ripple(u.surfaceContainerHigh, 20, u.onSurface));
+        LinearLayout mt = u.column();
+        mt.addView(u.text("Manage apps", 16, u.onSurface, false));
+        appsSub = u.text(appsSummary(), 12.5f, u.onSurfaceVariant, false);
+        mt.addView(appsSub);
+        manage.addView(mt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        manage.addView(u.text("›", 26, u.onSurfaceVariant, false));
+        manage.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(MainActivity.this, AppsActivity.class)); }
+        });
+        Ui.press(manage);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mlp.topMargin = u.dp(6);
+        apps.addView(manage, mlp);
+        u.button(apps, "Free up RAM now", Ui.TONAL, new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!ensure()) return;
+                bg(new Runnable() { public void run() {
+                    Boost.cleanApps(MainActivity.this, MainActivity.this);
+                    refreshStats();
+                } });
             }
         });
 
-        // --- Game
-        header("Game");
-        final EditText pkg = new EditText(this);
+        // ---- Storage
+        LinearLayout storage = card("STORAGE");
+        u.note(storage, "See every app's cache size and clear it. The space freed is measured.");
+        u.button(storage, "Open cache cleaner", Ui.TONAL, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(MainActivity.this, CacheActivity.class)); }
+        });
+
+        // ---- Tools
+        LinearLayout tools = card("TOOLS");
+        u.button(tools, "Restore screen", Ui.OUTLINED, new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!ensure()) return;
+                stopService(new Intent(MainActivity.this, GameService.class));
+                bg(new Runnable() { public void run() {
+                    Boost.restoreSize(MainActivity.this, MainActivity.this);
+                    Boost.unblockApps(MainActivity.this);
+                } });
+            }
+        });
+        u.button(tools, "Apply downscale only", Ui.OUTLINED, new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!ensure()) return;
+                bg(new Runnable() { public void run() { Boost.applyScale(MainActivity.this, MainActivity.this); } });
+            }
+        });
+        u.button(tools, "Remove downscale", Ui.OUTLINED, new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!ensure()) return;
+                bg(new Runnable() { public void run() { Boost.resetScale(MainActivity.this, MainActivity.this); } });
+            }
+        });
+        u.button(tools, "FPS diagnostics", Ui.OUTLINED, new View.OnClickListener() {
+            public void onClick(View v) {
+                String d = prefs.fpsDiag();
+                log(d.isEmpty() ? "No FPS problem recorded." : d);
+            }
+        });
+        TextView pkgLbl = u.text("Game package", 13, u.onSurfaceVariant, false);
+        pkgLbl.setPadding(u.dp(4), u.dp(16), 0, u.dp(6));
+        tools.addView(pkgLbl);
+        EditText pkg = new EditText(this);
         pkg.setSingleLine(true);
         pkg.setText(prefs.game());
+        pkg.setTextColor(u.onSurface);
+        pkg.setTextSize(14);
+        pkg.setBackground(u.round(u.surfaceContainerHigh, 16));
+        pkg.setPadding(u.dp(16), u.dp(14), u.dp(16), u.dp(14));
         pkg.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(Editable e) { prefs.game(e.toString()); }
         });
-        root.addView(pkg);
-        note("CODM Global = " + Prefs.DEFAULT_GAME);
+        tools.addView(pkg);
 
-        // --- Downscale
-        header("Render resolution");
-        final TextView scaleLbl = new TextView(this);
-        root.addView(scaleLbl);
-        SeekBar scale = new SeekBar(this);
-        scale.setMax(14); // 30..100 step 5
-        scale.setProgress((prefs.scale() - 30) / 5);
-        scaleLbl.setText(scaleText(prefs.scale()));
-        scale.setOnSeekBarChangeListener(new SeekAdapter() {
-            public void onProgressChanged(SeekBar s, int p, boolean u) {
-                prefs.scale(30 + p * 5);
-                scaleLbl.setText(scaleText(prefs.scale()));
-            }
-        });
-        root.addView(scale);
-        note("Uses Android's Game Mode downscale (same as TMPAD). Applied when the game starts.");
-
-        // --- Cleaner
-        header("Close background apps");
-        CheckBox clean = new CheckBox(this);
-        clean.setText("Close running apps before launching");
-        clean.setChecked(prefs.clean());
-        clean.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            public void onCheckedChanged(CompoundButton c, boolean v) { prefs.clean(v); }
-        });
-        root.addView(clean);
-        button("Edit whitelist (apps to keep)", new View.OnClickListener() {
-            public void onClick(View v) { editWhitelist(); }
-        });
-        note("Shizuku, your keyboard, launcher and the game are always kept.");
-
-        // --- Cache
-        header("Storage");
-        button("App cache cleaner", new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, CacheActivity.class)); }
-        });
-
-        // --- FPS
-        header("FPS meter");
-        CheckBox fps = new CheckBox(this);
-        fps.setText("Show FPS overlay while playing (drag it to move)");
-        fps.setChecked(prefs.fps());
-        fps.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            public void onCheckedChanged(CompoundButton c, boolean v) { prefs.fps(v); }
-        });
-        root.addView(fps);
-
-        // --- Wide
-        header("Wide (stretched) game");
-        CheckBox wide = new CheckBox(this);
-        wide.setText("Stretch the game sideways while it is on screen");
-        wide.setChecked(prefs.wide());
-        wide.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            public void onCheckedChanged(CompoundButton c, boolean v) { prefs.wide(v); }
-        });
-        root.addView(wide);
-        final TextView stLbl = new TextView(this);
-        stLbl.setText("Stretch amount: " + prefs.stretch() + "%");
-        root.addView(stLbl);
-        SeekBar st = new SeekBar(this);
-        st.setMax(22); // 3..25
-        st.setProgress(Math.min(22, Math.max(0, prefs.stretch() - 3)));
-        st.setOnSeekBarChangeListener(new SeekAdapter() {
-            public void onProgressChanged(SeekBar s, int p, boolean u) {
-                prefs.stretch(p + 3);
-                stLbl.setText("Stretch amount: " + prefs.stretch() + "%");
-            }
-        });
-        root.addView(st);
-        note("Only active while the game is on screen. Go home or switch apps and the normal screen comes back, so "
-                + "gestures work there. In game, edge back-swipes don't work while stretched, so use the ◀ BACK "
-                + "chip on the overlay or tap WIDE to turn the stretch off for a moment. "
-                + "If the screen ever stays odd, tap 'Restore screen' or run 'wm size reset' in aShell.");
-
-        // --- Actions
-        header("Go");
-        Button go = button("BOOST & LAUNCH", new View.OnClickListener() {
-            public void onClick(View v) { boostAndLaunch(); }
-        });
-        go.setTextSize(18);
-        button("Apply downscale only", new View.OnClickListener() {
-            public void onClick(View v) { bg(new Runnable() { public void run() { Boost.applyScale(MainActivity.this, MainActivity.this); } }); }
-        });
-        button("Close background apps now", new View.OnClickListener() {
-            public void onClick(View v) { bg(new Runnable() { public void run() { Boost.cleanApps(MainActivity.this, MainActivity.this); } }); }
-        });
-        button("Reset game settings (remove downscale)", new View.OnClickListener() {
-            public void onClick(View v) { bg(new Runnable() { public void run() { Boost.resetScale(MainActivity.this, MainActivity.this); } }); }
-        });
-        button("Restore screen (undo stretch)", new View.OnClickListener() {
-            public void onClick(View v) {
-                stopService(new Intent(MainActivity.this, GameService.class));
-                bg(new Runnable() { public void run() { Boost.restoreSize(MainActivity.this, MainActivity.this); } });
-            }
-        });
-        button("FPS diagnostics", new View.OnClickListener() {
-            public void onClick(View v) {
-                String d = prefs.fpsDiag();
-                log(d.isEmpty() ? "No FPS problem recorded yet. If the overlay shows FPS --, wait about 10 s in game, "
-                        + "then come back here." : d);
-            }
-        });
-        button("Show current game-mode config", new View.OnClickListener() {
-            public void onClick(View v) {
-                bg(new Runnable() { public void run() {
-                    log(Sh.run("cmd game list-configs " + Sh.q(prefs.game())));
-                    log(Sh.run("wm size"));
-                } });
-            }
-        });
-
-        header("Log");
-        logView = new TextView(this);
-        logView.setTextSize(11);
+        // ---- Log
+        LinearLayout logCard = card("ACTIVITY");
+        logView = u.text("", 12, u.onSurfaceVariant, false);
+        logView.setTypeface(android.graphics.Typeface.MONOSPACE);
         logView.setTextIsSelectable(true);
-        root.addView(logView);
+        logView.setText("Nothing yet.");
+        logCard.addView(logView);
     }
 
-    private static String scaleText(int s) {
-        return s >= 100 ? "Downscale: off (100%)" : "Render scale: " + s + "%";
+    private TextView stat(LinearLayout parent, String label, String value) {
+        LinearLayout c = u.column();
+        c.setBackground(u.round(Ui.alpha(u.onPrimaryContainer, 0.10f), 20));
+        c.setPadding(u.dp(12), u.dp(10), u.dp(12), u.dp(10));
+        TextView v = u.text(value, 18, u.onPrimaryContainer, true);
+        c.addView(v);
+        c.addView(u.text(label, 11.5f, Ui.alpha(u.onPrimaryContainer, 0.75f), false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (parent.getChildCount() > 0) lp.leftMargin = u.dp(8);
+        parent.addView(c, lp);
+        return v;
+    }
+
+    private String appsSummary() {
+        int k = prefs.whitelist().size(), b = prefs.blacklist().size();
+        return k + " kept · " + b + " blocked during play · rest closed once";
+    }
+
+    private void refreshStats() {
+        final String ram = Boost.gb(Boost.freeRam(this));
+        ui.post(new Runnable() {
+            public void run() {
+                if (ramStat == null) return;
+                ramStat.setText(ram);
+                scaleStat.setText(prefs.scale() >= 100 ? "Native" : prefs.scale() + "%");
+                wideStat.setText(prefs.wide() ? "+" + prefs.stretch() + "%" : "Off");
+            }
+        });
+    }
+
+    private void connect() {
+        if (!Sh.binderAlive()) { log("Shizuku isn't running. Start it first."); return; }
+        if (Sh.ready()) { log("Shizuku already connected."); return; }
+        Shizuku.requestPermission(7);
+    }
+
+    private boolean ensure() {
+        if (Sh.ready()) return true;
+        log("Shizuku isn't connected. Tap the Shizuku chip at the top.");
+        return false;
     }
 
     private void refreshStatus() {
         ui.post(new Runnable() {
             public void run() {
                 if (status == null) return;
-                if (Sh.ready()) { status.setText("Shizuku: connected ✓"); status.setTextColor(0xFF66BB6A); }
-                else if (Sh.binderAlive()) { status.setText("Shizuku: running, tap Connect to allow"); status.setTextColor(0xFFFFCA28); }
-                else { status.setText("Shizuku: not running, start it first"); status.setTextColor(0xFFEF5350); }
+                if (Sh.ready()) {
+                    status.setText("Shizuku connected");
+                    statusDot.setColor(0xFF7CFFA0);
+                    bg(new Runnable() { public void run() {
+                        Boost.selfGrant(MainActivity.this);
+                        // Undo blocks left over if a session ended without cleaning up.
+                        if (!GameService.isRunning()) Boost.unblockApps(MainActivity.this);
+                    } });
+                } else if (Sh.binderAlive()) {
+                    status.setText("Tap to connect Shizuku");
+                    statusDot.setColor(0xFFFFD36E);
+                } else {
+                    status.setText("Shizuku not running");
+                    statusDot.setColor(u.error);
+                }
             }
         });
     }
 
     private void boostAndLaunch() {
-        if (!Sh.ready()) { log("Shizuku is not connected."); return; }
+        if (!ensure()) return;
         bg(new Runnable() {
             public void run() {
                 if (!Boost.prepare(MainActivity.this, MainActivity.this)) return;
@@ -286,57 +336,18 @@ public class MainActivity extends Activity implements Boost.Log {
         log("Launched.");
     }
 
-    private void editWhitelist() {
-        bg(new Runnable() {
-            public void run() {
-                final PackageManager pm = getPackageManager();
-                final List<ApplicationInfo> apps = new ArrayList<ApplicationInfo>();
-                for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
-                    if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) == 0 && !ai.packageName.equals(getPackageName()))
-                        apps.add(ai);
-                }
-                final List<String> labels = new ArrayList<String>();
-                Collections.sort(apps, new Comparator<ApplicationInfo>() {
-                    public int compare(ApplicationInfo a, ApplicationInfo b) {
-                        return String.valueOf(a.loadLabel(pm)).compareToIgnoreCase(String.valueOf(b.loadLabel(pm)));
-                    }
-                });
-                for (ApplicationInfo ai : apps) labels.add(ai.loadLabel(pm) + "\n" + ai.packageName);
-                ui.post(new Runnable() {
-                    public void run() {
-                        final Set<String> wl = prefs.whitelist();
-                        final boolean[] checked = new boolean[apps.size()];
-                        for (int i = 0; i < apps.size(); i++) checked[i] = wl.contains(apps.get(i).packageName);
-                        new AlertDialog.Builder(MainActivity.this)
-                                .setTitle("Keep these apps running")
-                                .setMultiChoiceItems(labels.toArray(new String[0]), checked,
-                                        new DialogInterface.OnMultiChoiceClickListener() {
-                                            public void onClick(DialogInterface d, int w, boolean c) {
-                                                if (c) wl.add(apps.get(w).packageName); else wl.remove(apps.get(w).packageName);
-                                            }
-                                        })
-                                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
-                                    public void onClick(DialogInterface d, int w) { prefs.whitelist(wl); log("Whitelist: " + wl.size() + " apps"); }
-                                })
-                                .setNegativeButton("Cancel", null)
-                                .show();
-                    }
-                });
-            }
-        });
-    }
-
     private void bg(Runnable r) { new Thread(r).start(); }
+
+    private boolean logEmpty = true;
 
     @Override
     public void log(final String s) {
         ui.post(new Runnable() {
-            public void run() { if (logView != null) logView.append(s + "\n"); }
+            public void run() {
+                if (logView == null) return;
+                if (logEmpty) { logView.setText(""); logEmpty = false; }
+                logView.append(s + "\n");
+            }
         });
-    }
-
-    private abstract static class SeekAdapter implements SeekBar.OnSeekBarChangeListener {
-        public void onStartTrackingTouch(SeekBar s) {}
-        public void onStopTrackingTouch(SeekBar s) {}
     }
 }
