@@ -19,8 +19,6 @@ import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -109,7 +107,7 @@ public class MainActivity extends Activity implements Boost.Log {
         setContentView(sv);
 
         TextView title = new TextView(this);
-        title.setText("GameTuner");
+        title.setText("STAGE ZTUNE");
         title.setTextSize(26);
         root.addView(title);
 
@@ -168,6 +166,12 @@ public class MainActivity extends Activity implements Boost.Log {
         });
         note("Shizuku, your keyboard, launcher and the game are always kept.");
 
+        // --- Cache
+        header("Storage");
+        button("App cache cleaner", new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(MainActivity.this, CacheActivity.class)); }
+        });
+
         // --- FPS
         header("FPS meter");
         CheckBox fps = new CheckBox(this);
@@ -178,30 +182,21 @@ public class MainActivity extends Activity implements Boost.Log {
         });
         root.addView(fps);
 
-        // --- Stretch
-        header("Wide (stretched) game — experimental");
-        RadioGroup rg = new RadioGroup(this);
-        String[] names = {
-                "Off",
-                "A: Resize trick. The game starts narrow; tap WIDE in-game to widen it (like the old split-screen bug)",
-                "B: Display stretch. The whole screen is stretched sideways while the game runs"};
-        for (int i = 0; i < names.length; i++) {
-            RadioButton r = new RadioButton(this);
-            r.setText(names[i]);
-            r.setId(100 + i);
-            rg.addView(r);
-        }
-        rg.check(100 + prefs.stretchMode());
-        rg.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
-            public void onCheckedChanged(RadioGroup g, int id) { prefs.stretchMode(id - 100); }
+        // --- Wide
+        header("Wide (stretched) game");
+        CheckBox wide = new CheckBox(this);
+        wide.setText("Stretch the game sideways while it is on screen");
+        wide.setChecked(prefs.wide());
+        wide.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton c, boolean v) { prefs.wide(v); }
         });
-        root.addView(rg);
+        root.addView(wide);
         final TextView stLbl = new TextView(this);
         stLbl.setText("Stretch amount: " + prefs.stretch() + "%");
         root.addView(stLbl);
         SeekBar st = new SeekBar(this);
-        st.setMax(17); // 3..20
-        st.setProgress(prefs.stretch() - 3);
+        st.setMax(22); // 3..25
+        st.setProgress(Math.min(22, Math.max(0, prefs.stretch() - 3)));
         st.setOnSeekBarChangeListener(new SeekAdapter() {
             public void onProgressChanged(SeekBar s, int p, boolean u) {
                 prefs.stretch(p + 3);
@@ -209,8 +204,10 @@ public class MainActivity extends Activity implements Boost.Log {
             }
         });
         root.addView(st);
-        note("Changes the screen size while you play. GameTuner puts it back when the game closes. "
-                + "If the screen ever stays odd, tap 'Restore screen' below, or run 'wm size reset' in aShell.");
+        note("Only active while the game is on screen. Go home or switch apps and the normal screen comes back, so "
+                + "gestures work there. In game, edge back-swipes don't work while stretched, so use the ◀ BACK "
+                + "chip on the overlay or tap WIDE to turn the stretch off for a moment. "
+                + "If the screen ever stays odd, tap 'Restore screen' or run 'wm size reset' in aShell.");
 
         // --- Actions
         header("Go");
@@ -231,6 +228,13 @@ public class MainActivity extends Activity implements Boost.Log {
             public void onClick(View v) {
                 stopService(new Intent(MainActivity.this, GameService.class));
                 bg(new Runnable() { public void run() { Boost.restoreSize(MainActivity.this, MainActivity.this); } });
+            }
+        });
+        button("FPS diagnostics", new View.OnClickListener() {
+            public void onClick(View v) {
+                String d = prefs.fpsDiag();
+                log(d.isEmpty() ? "No FPS problem recorded yet. If the overlay shows FPS --, wait about 10 s in game, "
+                        + "then come back here." : d);
             }
         });
         button("Show current game-mode config", new View.OnClickListener() {

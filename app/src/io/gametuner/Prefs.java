@@ -9,10 +9,6 @@ import java.util.Set;
 public final class Prefs {
     public static final String DEFAULT_GAME = "com.activision.callofduty.shooter";
 
-    public static final int STRETCH_OFF = 0;
-    public static final int STRETCH_RESIZE = 1;   // Method A: launch narrow, widen while game runs
-    public static final int STRETCH_DISPLAY = 2;  // Method B: SurfaceFlinger projection stretch
-
     private final SharedPreferences p;
 
     public Prefs(Context c) {
@@ -35,14 +31,18 @@ public final class Prefs {
     public boolean fps() { return p.getBoolean("fps", true); }
     public void fps(boolean v) { p.edit().putBoolean("fps", v).apply(); }
 
-    public int stretchMode() { return p.getInt("smode", STRETCH_OFF); }
-    public void stretchMode(int v) { p.edit().putInt("smode", v).apply(); }
+    /** Wide (stretched) game while it is on screen. */
+    public boolean wide() { return p.getBoolean("wide", p.getInt("smode", 0) == 2); }
+    public void wide(boolean v) { p.edit().putBoolean("wide", v).apply(); }
 
     /** How much wider, in percent (e.g. 10 = 10% horizontal stretch). */
-    public int stretch() { return p.getInt("stretch", 10); }
+    public int stretch() { return p.getInt("stretch", 20); }
     public void stretch(int v) { p.edit().putInt("stretch", v).apply(); }
 
     /** wm size override that existed before we touched it ("" = none). */
     public String savedSize() { return p.getString("savedSize", null); }
     public void savedSize(String v) { p.edit().putString("savedSize", v).apply(); }
+
+    public String fpsDiag() { return p.getString("fpsdiag", ""); }
+    public void fpsDiag(String v) { p.edit().putString("fpsdiag", v).apply(); }
 }

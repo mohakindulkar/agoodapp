@@ -16,5 +16,5 @@ cp $OUT/apk/res.apk $OUT/unsigned.apk
 (cd $OUT/apk && zip -q ../unsigned.apk classes.dex)
 zipalign -f -p 4 $OUT/unsigned.apk $OUT/aligned.apk
 apksigner sign --ks signing/debug.keystore --ks-pass pass:android --ks-key-alias gametuner \
-  --out dist/GameTuner.apk $OUT/aligned.apk
-apksigner verify --print-certs dist/GameTuner.apk | head -2
+  --out dist/STAGE-ZTUNE.apk $OUT/aligned.apk
+apksigner verify --print-certs dist/STAGE-ZTUNE.apk | head -2

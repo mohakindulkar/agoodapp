@@ -5,6 +5,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -14,6 +16,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -25,17 +28,19 @@ import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.io.OutputStream;
 
 /**
- * Lives while the game is being played: FPS overlay, the "wide" toggle, and clean-up
- * (display size restore) once the game process is gone.
+ * Runs while the game is being played:
+ *  - FPS overlay
+ *  - wide mode: stretched only while the game is on screen. Leaving the game (home,
+ *    recents, another app) puts the normal screen back, so gestures work there.
+ *  - restores everything once the game process is gone.
  */
 public class GameService extends Service {
     public static final String ACTION_STOP = "io.gametuner.STOP";
     private static final String CH = "game";
+    private static final String TAG = "STAGE-ZTUNE";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean running;
@@ -46,15 +51,17 @@ public class GameService extends Service {
     private View overlay;
     private TextView fpsText, wideBtn;
 
+    // wide mode state (touched only from the monitor thread / toggle thread, guarded by this)
     private Process stretchProc;
-    private boolean narrowApplied;   // wm size is currently the narrow one
-    private boolean wideOn;
+    private OutputStream stretchIn;
+    private volatile boolean wideWanted;   // user wants wide (overlay button toggles this)
+    private boolean wideActive;            // screen is currently narrowed + stretched
+    private volatile boolean gameOnScreen;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
     public static void start(Context c) {
-        Intent i = new Intent(c, GameService.class);
-        c.startForegroundService(i);
+        c.startForegroundService(new Intent(c, GameService.class));
     }
 
     @Override
@@ -68,10 +75,10 @@ public class GameService extends Service {
         running = true;
         prefs = new Prefs(this);
         game = prefs.game();
-        narrowApplied = prefs.stretchMode() != Prefs.STRETCH_OFF;
+        wideWanted = prefs.wide();
         showOverlay();
-        new Thread(new Runnable() { public void run() { worker(); } }, "gt-worker").start();
-        if (prefs.fps()) new Thread(new Runnable() { public void run() { fpsLoop(); } }, "gt-fps").start();
+        new Thread(new Runnable() { public void run() { monitor(); } }, "zt-monitor").start();
+        if (prefs.fps()) new Thread(new Runnable() { public void run() { fpsLoop(); } }, "zt-fps").start();
         return START_NOT_STICKY;
     }
 
@@ -82,8 +89,8 @@ public class GameService extends Service {
         PendingIntent pi = PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CH)
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("GameTuner active")
-                .setContentText("Restores your screen when the game closes")
+                .setContentTitle("STAGE ZTUNE active")
+                .setContentText("Restores your screen when you leave the game")
                 .addAction(new Notification.Action.Builder(null, "Stop & restore", pi).build())
                 .setOngoing(true)
                 .build();
@@ -95,12 +102,21 @@ public class GameService extends Service {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 
+    private TextView chip(String text, int color) {
+        TextView t = new TextView(this);
+        t.setTextSize(12);
+        t.setText(text);
+        t.setTextColor(color);
+        t.setPadding(dp(8), dp(2), dp(2), dp(2));
+        return t;
+    }
+
     private void showOverlay() {
         boolean wantFps = prefs.fps();
-        boolean wantWide = prefs.stretchMode() != Prefs.STRETCH_OFF;
+        boolean wantWide = prefs.wide();
         if (!wantFps && !wantWide) return;
         if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "GameTuner: overlay permission missing", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "STAGE ZTUNE: overlay permission missing", Toast.LENGTH_LONG).show();
             return;
         }
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -116,18 +132,29 @@ public class GameService extends Service {
         fpsText = new TextView(this);
         fpsText.setTextColor(Color.GREEN);
         fpsText.setTextSize(12);
-        fpsText.setText(wantFps ? "FPS --" : "⠿");
+        fpsText.setText(wantFps ? "FPS …" : "⠿");
         box.addView(fpsText);
 
         if (wantWide) {
-            wideBtn = new TextView(this);
-            wideBtn.setTextSize(12);
-            wideBtn.setPadding(dp(10), dp(2), dp(2), dp(2));
+            wideBtn = chip("WIDE", Color.LTGRAY);
             wideBtn.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { toggleWide(); }
+                public void onClick(View v) {
+                    wideWanted = !wideWanted;
+                    updateWideLabel();
+                    new Thread(new Runnable() { public void run() { syncWide(); } }).start();
+                }
             });
             box.addView(wideBtn);
             updateWideLabel();
+
+            // Edge back-swipes don't work while the screen is stretched, so offer a back key.
+            TextView back = chip("◀ BACK", Color.WHITE);
+            back.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    new Thread(new Runnable() { public void run() { Sh.run("input keyevent 4"); } }).start();
+                }
+            });
+            box.addView(back);
         }
 
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -142,7 +169,6 @@ public class GameService extends Service {
         lp.y = dp(4);
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
 
-        // Drag by the FPS text.
         fpsText.setOnTouchListener(new View.OnTouchListener() {
             float sx, sy; int ox, oy;
             public boolean onTouch(View v, MotionEvent e) {
@@ -160,166 +186,169 @@ public class GameService extends Service {
         });
 
         overlay = box;
+        overlay.setVisibility(View.GONE);   // shown only while the game is on screen
         wm.addView(overlay, lp);
     }
 
     private void updateWideLabel() {
         if (wideBtn == null) return;
-        wideBtn.setText(wideOn ? "WIDE ✓" : "WIDE");
-        wideBtn.setTextColor(wideOn ? Color.CYAN : Color.LTGRAY);
+        wideBtn.setText(wideWanted ? "WIDE ✓" : "WIDE");
+        wideBtn.setTextColor(wideWanted ? Color.CYAN : Color.LTGRAY);
     }
 
-    private void toggleWide() {
-        new Thread(new Runnable() {
-            public void run() {
-                if (prefs.stretchMode() == Prefs.STRETCH_RESIZE) {
-                    // Method A: game was launched narrow; switching the screen back to full
-                    // size while it runs is what the old split-screen trick did.
-                    if (narrowApplied) {
-                        Boost.restoreSize(GameService.this, noLog);
-                        narrowApplied = false;
-                        wideOn = true;
-                    } else {
-                        Boost.applyNarrow(GameService.this, noLog);
-                        narrowApplied = true;
-                        wideOn = false;
-                    }
-                } else {
-                    if (wideOn) stopStretch(); else startStretch();
-                }
-                ui.post(new Runnable() { public void run() { updateWideLabel(); } });
-            }
-        }).start();
+    private void setOverlayVisible(final boolean v) {
+        ui.post(new Runnable() {
+            public void run() { if (overlay != null) overlay.setVisibility(v ? View.VISIBLE : View.GONE); }
+        });
     }
 
-    // ---------------- Method B ----------------
+    // ---------------- wide mode ----------------
 
-    private synchronized void startStretch() {
-        if (stretchProc != null) return;
+    /** Makes the real screen state match (wideWanted && gameOnScreen). */
+    private synchronized void syncWide() {
+        boolean want = running && wideWanted && gameOnScreen;
+        if (want == wideActive) return;
+        if (want) {
+            Boost.applyNarrow(this, logger);
+            if (!ensureDaemon()) return;
+            send("on");
+            wideActive = true;
+        } else {
+            send("off");
+            Boost.restoreSize(this, logger);   // size change makes the system redo its normal projection
+            wideActive = false;
+        }
+    }
+
+    private boolean ensureDaemon() {
+        if (stretchProc != null) return true;
         int[] ph = Boost.physicalSize();
-        if (ph == null) return;
-        if (!narrowApplied) { Boost.applyNarrow(this, noLog); narrowApplied = true; }
+        if (ph == null) return false;
         String apk = getApplicationInfo().sourceDir;
         try {
             stretchProc = Sh.spawn("CLASSPATH=" + Sh.q(apk) + " exec app_process / io.gametuner.StretchMain "
                     + ph[0] + " " + ph[1] + " 2>&1");
+            stretchIn = stretchProc.getOutputStream();
             final Process p = stretchProc;
             new Thread(new Runnable() {
                 public void run() {
                     try {
                         BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
                         String l;
-                        while ((l = r.readLine()) != null) android.util.Log.i("GameTuner", "stretch: " + l);
+                        while ((l = r.readLine()) != null) Log.i(TAG, "stretch: " + l);
                     } catch (Throwable ignored) { }
                 }
             }).start();
-            wideOn = true;
+            return true;
         } catch (Throwable t) {
-            android.util.Log.e("GameTuner", "stretch failed", t);
+            Log.e(TAG, "stretch failed", t);
+            return false;
         }
     }
 
-    private synchronized void stopStretch() {
-        if (stretchProc != null) {
-            try { stretchProc.getOutputStream().close(); } catch (Throwable ignored) { }
-            try { stretchProc.destroy(); } catch (Throwable ignored) { }
-            stretchProc = null;
-        }
-        wideOn = false;
-        // Changing the size makes the system re-send its own (normal) projection.
-        if (narrowApplied) {
-            Boost.restoreSize(this, noLog);
-            narrowApplied = false;
-        }
+    private void send(String cmd) {
+        if (stretchIn == null) return;
+        try { stretchIn.write((cmd + "\n").getBytes()); stretchIn.flush(); } catch (Throwable ignored) { }
     }
 
-    // ---------------- workers ----------------
+    private synchronized void killDaemon() {
+        if (stretchProc == null) return;
+        try { stretchIn.close(); } catch (Throwable ignored) { }
+        try { stretchProc.destroy(); } catch (Throwable ignored) { }
+        stretchProc = null;
+        stretchIn = null;
+    }
 
-    private final Boost.Log noLog = new Boost.Log() {
-        public void log(String s) { android.util.Log.i("GameTuner", s); }
+    // ---------------- monitor ----------------
+
+    private final Boost.Log logger = new Boost.Log() {
+        public void log(String s) { Log.i(TAG, s); }
     };
 
-    private boolean gameRunning() {
+    private String fgPkg;
+    private long evFrom;
+
+    /** Package of the app on screen, from usage events; null if unknown (no permission). */
+    private String foreground() {
+        UsageStatsManager usm = (UsageStatsManager) getSystemService(USAGE_STATS_SERVICE);
+        long now = System.currentTimeMillis();
+        if (evFrom == 0) evFrom = now - 5 * 60_000L;
+        UsageEvents ev = usm.queryEvents(evFrom, now + 1000);
+        evFrom = now - 2000;   // small overlap so nothing is missed
+        UsageEvents.Event e = new UsageEvents.Event();
+        String latest = null;
+        long latestTs = 0;
+        while (ev != null && ev.hasNextEvent()) {
+            ev.getNextEvent(e);
+            if (e.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED && e.getTimeStamp() >= latestTs) {
+                latestTs = e.getTimeStamp();
+                latest = e.getPackageName();
+            }
+        }
+        if (latest != null && latestTs >= lastFgTs) { fgPkg = latest; lastFgTs = latestTs; }
+        return fgPkg;
+    }
+    private long lastFgTs;
+
+    private boolean gameAlive() {
         return !Sh.run("pidof " + Sh.q(game)).trim().isEmpty();
     }
 
-    private void worker() {
-        // Wait up to 60 s for the game to start, then until it is gone.
+    private void monitor() {
         long t0 = System.currentTimeMillis();
-        boolean seen = false, autoStarted = false;
+        long lastOnScreen = 0, lastAliveCheck = 0;
+        boolean seen = false, alive = false;
+        int deadChecks = 0;
         while (running) {
-            boolean up = gameRunning();
-            if (up) seen = true;
-            if (seen && !up) break;
-            if (!seen && System.currentTimeMillis() - t0 > 60000) break;
-            if (seen && !autoStarted && prefs.stretchMode() == Prefs.STRETCH_DISPLAY) {
-                autoStarted = true;
-                // Method B turns on by itself; the overlay button can turn it off.
-                startStretch();
-                ui.post(new Runnable() { public void run() { updateWideLabel(); } });
+            long now = System.currentTimeMillis();
+            String fg = foreground();
+            boolean onScreen;
+            if (fg != null) onScreen = fg.equals(game);
+            else onScreen = alive;   // no usage access: assume on screen while running
+
+            if (onScreen) {
+                lastOnScreen = now;
+                seen = true;
+                alive = true;
+                deadChecks = 0;
+            } else if (now - lastAliveCheck > 4000) {
+                lastAliveCheck = now;
+                alive = gameAlive();
+                if (alive) { seen = true; deadChecks = 0; }
+                else if (seen && ++deadChecks >= 2) break;               // game closed
+                else if (!seen && now - t0 > 90_000) break;              // never started
             }
-            try { Thread.sleep(2500); } catch (InterruptedException e) { break; }
+
+            // Short grace period so a quick dialog / notification shade doesn't flip the screen.
+            boolean show = onScreen || (now - lastOnScreen < 1200 && lastOnScreen != 0);
+            if (show != gameOnScreen) {
+                gameOnScreen = show;
+                setOverlayVisible(show);
+                syncWide();
+            }
+            try { Thread.sleep(400); } catch (InterruptedException e) { break; }
         }
         ui.post(new Runnable() { public void run() { stopAll(); } });
     }
 
     private void fpsLoop() {
-        String layer = null;
-        int misses = 0;
+        FpsReader reader = new FpsReader(game);
+        int noData = 0;
+        boolean diagSaved = false;
         while (running) {
-            if (layer == null) {
-                layer = findLayer();
-                if (layer == null) { setFps("FPS --"); sleep(2000); continue; }
-            }
-            String out = Sh.run("dumpsys SurfaceFlinger --latency " + Sh.q(layer));
-            int fps = computeFps(out);
-            if (fps < 0) {
-                if (++misses >= 3) { layer = null; misses = 0; }
-            } else {
-                misses = 0;
-                setFps("FPS " + fps);
+            if (!gameOnScreen) { sleep(1000); continue; }
+            int fps = reader.read();
+            if (fps >= 0) { noData = 0; setFps("FPS " + fps); }
+            else {
+                setFps("FPS --");
+                if (++noData == 10 && !diagSaved) {
+                    diagSaved = true;
+                    prefs.fpsDiag(FpsReader.diagnose(game));
+                }
             }
             sleep(1000);
         }
-    }
-
-    private String findLayer() {
-        String best = null; int bestScore = -1;
-        for (String l : Sh.run("dumpsys SurfaceFlinger --list").split("\n")) {
-            l = l.trim();
-            if (!l.contains(game)) continue;
-            int s = 1;
-            if (l.contains("SurfaceView")) s += 4;
-            if (l.contains("BLAST")) s += 2;
-            if (l.contains("Background")) s -= 10;
-            if (s > bestScore) { bestScore = s; best = l; }
-        }
-        return best;
-    }
-
-    /** Frames presented during the last second of the latency dump, -1 if no data. */
-    static int computeFps(String out) {
-        List<Long> ts = new ArrayList<Long>();
-        String[] lines = out.split("\n");
-        for (int i = 1; i < lines.length; i++) {
-            String[] c = lines[i].trim().split("\\s+");
-            if (c.length < 3) continue;
-            try {
-                long present = Long.parseLong(c[1]);
-                if (present <= 0 || present >= Long.MAX_VALUE / 2) present = Long.parseLong(c[0]);
-                if (present > 0 && present < Long.MAX_VALUE / 2) ts.add(present);
-            } catch (NumberFormatException ignored) { }
-        }
-        if (ts.size() < 2) return -1;
-        Collections.sort(ts);
-        long last = ts.get(ts.size() - 1);
-        int n = 0;
-        long prev = -1;
-        for (long t : ts) {
-            if (t > last - 1_000_000_000L && t != prev) n++;
-            prev = t;
-        }
-        return n;
+        reader.stop();
     }
 
     private void setFps(final String s) {
@@ -331,20 +360,20 @@ public class GameService extends Service {
     }
 
     private void stopAll() {
-        final boolean wasRunning = running;
         running = false;
+        gameOnScreen = false;
         if (overlay != null) {
             try { wm.removeView(overlay); } catch (Throwable ignored) { }
             overlay = null;
         }
         new Thread(new Runnable() {
             public void run() {
-                if (stretchProc != null) {
-                    try { stretchProc.getOutputStream().close(); } catch (Throwable ignored) { }
-                    try { stretchProc.destroy(); } catch (Throwable ignored) { }
-                    stretchProc = null;
+                synchronized (GameService.this) {
+                    send("off");
+                    killDaemon();
+                    wideActive = false;
                 }
-                if (prefs != null && prefs.savedSize() != null) Boost.restoreSize(GameService.this, noLog);
+                if (prefs != null && prefs.savedSize() != null) Boost.restoreSize(GameService.this, logger);
             }
         }).start();
         stopForeground(true);

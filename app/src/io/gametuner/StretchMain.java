@@ -14,11 +14,15 @@ import java.lang.reflect.Method;
  * which stretches it sideways. The system only re-sends its own projection when the
  * rotation or size changes, so we re-apply after every change.
  *
- * Exits when stdin closes (i.e. when GameTuner stops it or dies).
+ * Control over stdin: a line "on" or "off" turns stretching on or off. Exits when stdin
+ * closes (i.e. when the app stops it or dies).
  *
  * usage: app_process / io.gametuner.StretchMain <physShort> <physLong>
  */
 public final class StretchMain {
+    private static volatile boolean enabled = true;
+    private static volatile boolean kick;
+
     public static void main(String[] args) {
         try {
             run(Integer.parseInt(args[0]), Integer.parseInt(args[1]));
@@ -32,7 +36,15 @@ public final class StretchMain {
     private static void run(int physW, int physH) throws Exception {
         Thread watcher = new Thread() {
             @Override public void run() {
-                try { while (System.in.read() != -1) { /* wait */ } } catch (Throwable ignored) { }
+                try {
+                    java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(System.in));
+                    String l;
+                    while ((l = r.readLine()) != null) {
+                        l = l.trim();
+                        if (l.equals("on")) { enabled = true; kick = true; }
+                        else if (l.equals("off")) enabled = false;
+                    }
+                } catch (Throwable ignored) { }
                 System.exit(0);
             }
         };
@@ -62,7 +74,8 @@ public final class StretchMain {
             int rot = fRot.getInt(info), lw = fW.getInt(info), lh = fH.getInt(info);
             String key = rot + ":" + lw + "x" + lh;
             long now = System.currentTimeMillis();
-            if (!key.equals(last)) { last = key; changedAt = now; }
+            if (!enabled) { last = ""; Thread.sleep(100); continue; }
+            if (!key.equals(last) || kick) { last = key; changedAt = now; kick = false; }
             long since = now - changedAt;
             // Apply right away, again shortly after (system may re-apply its own after a
             // rotation), then every 3 s as a cheap safety net.

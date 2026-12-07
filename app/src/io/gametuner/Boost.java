@@ -110,8 +110,8 @@ public final class Boost {
 
     public static void selfGrant(Context c) {
         String me = c.getPackageName();
-        Sh.run("appops set " + me + " SYSTEM_ALERT_WINDOW allow; pm grant " + me
-                + " android.permission.POST_NOTIFICATIONS");
+        Sh.run("appops set " + me + " SYSTEM_ALERT_WINDOW allow; appops set " + me
+                + " GET_USAGE_STATS allow; pm grant " + me + " android.permission.POST_NOTIFICATIONS");
     }
 
     /** The whole pre-launch routine. Returns false if Shizuku is not usable. */
@@ -123,7 +123,7 @@ public final class Boost {
         Sh.run("am force-stop " + Sh.q(p.game()));
         if (p.clean()) cleanApps(c, log);
         applyScale(c, log);
-        if (p.stretchMode() != Prefs.STRETCH_OFF) applyNarrow(c, log);
+        if (p.wide()) applyNarrow(c, log);
         return true;
     }
 
