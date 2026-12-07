@@ -93,7 +93,7 @@ public class GameService extends Service {
         PendingIntent pi = PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CH)
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("STAGE ZTUNE active")
+                .setContentTitle("STAGE Z-Tune active")
                 .setContentText("Screen and blocked apps go back to normal when the game closes")
                 .addAction(new Notification.Action.Builder(null, "Stop & restore", pi).build())
                 .setOngoing(true)
@@ -121,7 +121,7 @@ public class GameService extends Service {
         boolean wantWide = prefs.wide();
         if (!wantFps && !wantWide) return;
         if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "STAGE ZTUNE: overlay permission missing", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "STAGE Z-Tune: overlay permission missing", Toast.LENGTH_LONG).show();
             return;
         }
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -137,7 +137,7 @@ public class GameService extends Service {
         fpsText = new TextView(this);
         fpsText.setTextColor(0xFF7CFFA0);
         fpsText.setTextSize(13);
-        fpsText.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+        fpsText.setTypeface(Fonts.cal(this));
         fpsText.setIncludeFontPadding(false);
         fpsText.setMinWidth(dp(18));
         fpsText.setGravity(Gravity.CENTER);

@@ -106,16 +106,20 @@ final class Ui {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
-        if (bold) t.setTypeface(t.getTypeface(), Typeface.BOLD);
+        t.setTypeface(Fonts.cal(c));   // Cal Sans everywhere (it is a single, already-heavy weight)
+        if (!bold) t.setLetterSpacing(0.01f);
         return t;
     }
 
-    TextView display(String s) {
-        TextView t = text(s, 44, onSurface, true);
-        t.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
-        t.setLetterSpacing(-0.02f);
-        t.setLineSpacing(0, 0.86f);
+    /** Pixeloid Sans wordmark text. */
+    TextView display(String s, float sp, int color) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setTypeface(Fonts.pixel(c));
+        t.setIncludeFontPadding(false);
+        t.setShadowLayer(dp(12), 0, 0, alpha(color, 0.35f));
         return t;
     }
 
@@ -264,10 +268,15 @@ final class Ui {
     /** Staggered entrance: slide up + fade with the emphasized curve. */
     void enter(View v, int index) {
         v.setAlpha(0f);
-        v.setTranslationY(dp(28));
-        v.animate().alpha(1f).translationY(0).setStartDelay(60L * index).setDuration(520)
+        v.setTranslationY(dp(36));
+        v.setScaleX(0.96f);
+        v.setScaleY(0.96f);
+        v.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f).setStartDelay(70L * index).setDuration(620)
                 .setInterpolator(EMPHASIZED).start();
     }
+
+    /** Hides a view until enter() is called later. */
+    static void hide(View v) { v.setAlpha(0f); }
 
     static void animateColor(final View v, final GradientDrawable g, int from, int to, long ms) {
         ValueAnimator a = ValueAnimator.ofArgb(from, to);

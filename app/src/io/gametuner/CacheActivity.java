@@ -172,7 +172,7 @@ public class CacheActivity extends Activity {
                         items.addAll(result);
                         busy(false, null);
                         if (noAccess) {
-                            summary.setText("No usage access. Connect Shizuku in STAGE ZTUNE first (it grants it "
+                            summary.setText("No usage access. Connect Shizuku in STAGE Z-Tune first (it grants it "
                                     + "automatically) or allow it in Settings > Usage access.");
                         }
                         render();
@@ -306,5 +306,11 @@ public class CacheActivity extends Activity {
                 });
             }
         });
+    }
+
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(R.anim.zt_back_in, R.anim.zt_back_out);
     }
 }

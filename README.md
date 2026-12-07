@@ -1,4 +1,4 @@
-# STAGE ZTUNE
+# STAGE Z-Tune
 
 A Shizuku-powered game booster for non-rooted Android 13–15 phones (built for an iQOO Z7 Pro / Funtouch OS 15 playing CODM).
 
@@ -14,7 +14,7 @@ A Shizuku-powered game booster for non-rooted Android 13–15 phones (built for 
 | **ZTUNE Play** icon and Quick Settings tile | One tap: boost with your saved settings, then launch the game. |
 | **UI** | Hand-built Material 3 Expressive-style design: Material You colors, springy buttons, animated switches and sliders. Overlay is just the FPS number, ⇔ (wide) and ‹ (back). |
 
-If the screen ever gets stuck stretched, open STAGE ZTUNE and tap **Restore screen**, or run `wm size reset` in aShell.
+If the screen ever gets stuck stretched, open STAGE Z-Tune and tap **Restore screen**, or run `wm size reset` in aShell.
 
 ## Install
 Download `dist/STAGE-ZTUNE.apk` and install it over the old GameTuner (same signing key, so settings are kept).

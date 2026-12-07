@@ -268,4 +268,10 @@ public class AppsActivity extends Activity {
         android.content.res.ColorStateList c = g.getColor();
         return c == null ? fallback : c.getDefaultColor();
     }
+
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(R.anim.zt_back_in, R.anim.zt_back_out);
+    }
 }

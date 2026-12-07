@@ -25,7 +25,10 @@ public class MainActivity extends Activity implements Boost.Log {
     private LinearLayout root;
     private TextView status, ramStat, scaleStat, wideStat, appsSub, logView;
     private GradientDrawable statusDot;
-    private int cardIndex;
+    private final java.util.List<View> entrance = new java.util.ArrayList<View>();
+    private TextView wordStage, wordZ;
+    private android.animation.ValueAnimator breathe;
+    private boolean firstStats = true;
 
     private final Shizuku.OnRequestPermissionResultListener permListener =
             new Shizuku.OnRequestPermissionResultListener() {
@@ -44,7 +47,7 @@ public class MainActivity extends Activity implements Boost.Log {
         u.window(this);
         Shizuku.addRequestPermissionResultListener(permListener);
         Shizuku.addBinderReceivedListenerSticky(binderListener);
-        build();
+        build(b == null);
     }
 
     @Override
@@ -54,9 +57,20 @@ public class MainActivity extends Activity implements Boost.Log {
         super.onDestroy();
     }
 
+    private android.animation.Animator dotPulse;
+
+    @Override
+    protected void onPause() {
+        if (breathe != null) breathe.pause();
+        if (dotPulse != null) dotPulse.pause();
+        super.onPause();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (breathe != null) { if (breathe.isStarted()) breathe.resume(); else breathe.start(); }
+        if (dotPulse != null && dotPulse.isPaused()) dotPulse.resume();
         refreshStatus();
         refreshStats();
         if (appsSub != null) appsSub.setText(appsSummary());
@@ -64,24 +78,48 @@ public class MainActivity extends Activity implements Boost.Log {
 
     private LinearLayout card(String title) {
         LinearLayout c = u.card(root, title);
-        u.enter(c, cardIndex++);
+        later(c);
         return c;
     }
 
-    private void build() {
+    private void later(View v) {
+        Ui.hide(v);
+        entrance.add(v);
+    }
+
+    /** Header decode + staggered cards. Runs after the intro, or right away on recreate. */
+    private void runEntrance() {
+        for (int i = 0; i < entrance.size(); i++) u.enter(entrance.get(i), i);
+        Fonts.scramble(wordStage, "STAGE", 600, 80);
+        Fonts.scramble(wordZ, "Z-Tune", 650, 260);
+    }
+
+    private void startActivityAnimated(Class<?> cls) {
+        startActivity(new Intent(this, cls));
+        overridePendingTransition(R.anim.zt_in, R.anim.zt_out);
+    }
+
+    private void build(boolean coldStart) {
         ScrollView sv = new ScrollView(this);
         sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         sv.setVerticalScrollBarEnabled(false);
         root = u.column();
         root.setPadding(u.dp(16), u.dp(28), u.dp(16), u.dp(40));
         sv.addView(root);
-        setContentView(sv);
+        final android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.addView(sv);
+        setContentView(frame);
 
-        // ---- Header
-        TextView title = u.display("STAGE\nZTUNE");
-        title.setPadding(u.dp(8), u.dp(8), 0, u.dp(10));
-        root.addView(title);
-        u.enter(title, cardIndex++);
+        // ---- Header (Pixeloid Sans wordmark)
+        LinearLayout head = u.column();
+        head.setPadding(u.dp(8), u.dp(8), 0, u.dp(14));
+        wordStage = u.display("STAGE", 50, u.onSurface);
+        wordZ = u.display("Z-Tune", 36, u.primary);
+        wordZ.setPadding(0, u.dp(4), 0, 0);
+        head.addView(wordStage);
+        head.addView(wordZ);
+        root.addView(head);
+        later(head);
 
         LinearLayout st = u.row();
         st.setPadding(u.dp(14), u.dp(8), u.dp(16), u.dp(8));
@@ -97,16 +135,21 @@ public class MainActivity extends Activity implements Boost.Log {
             public void onClick(View v) { connect(); }
         });
         Ui.press(st);
+        android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.35f);
+        pulse.setDuration(900);
+        pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        dotPulse = pulse;
         LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         stlp.leftMargin = u.dp(4);
         root.addView(st, stlp);
-        u.enter(st, cardIndex++);
+        later(st);
 
         // ---- Hero
         LinearLayout hero = u.card(root, null);
         hero.setBackground(u.round(u.primaryContainer, 36));
         hero.setPadding(u.dp(22), u.dp(22), u.dp(22), u.dp(22));
-        u.enter(hero, cardIndex++);
+        later(hero);
         hero.addView(u.text("Ready to drop in", 24, u.onPrimaryContainer, true));
         TextView sub = u.text("Clean RAM, apply your tweaks and launch the game", 13.5f, Ui.alpha(u.onPrimaryContainer, 0.8f), false);
         sub.setPadding(0, u.dp(4), 0, u.dp(14));
@@ -130,9 +173,30 @@ public class MainActivity extends Activity implements Boost.Log {
             }
         });
         Ui.press(play);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(68));
+        // Breathing glow behind PLAY (paused while the app isn't visible).
+        android.widget.FrameLayout playWrap = new android.widget.FrameLayout(this);
+        playWrap.setClipChildren(false);
+        hero.setClipChildren(false);
+        final View halo = new View(this);
+        halo.setBackground(u.round(Ui.alpha(u.primary, 0.35f), 100));
+        playWrap.addView(halo, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(68)));
+        playWrap.addView(play, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(68)));
+        breathe = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        breathe.setDuration(1600);
+        breathe.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        breathe.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        breathe.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        breathe.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                float f = (Float) a.getAnimatedValue();
+                halo.setScaleX(1f + 0.035f * f);
+                halo.setScaleY(1f + 0.16f * f);
+                halo.setAlpha(0.9f - 0.7f * f);
+            }
+        });
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.topMargin = u.dp(18);
-        hero.addView(play, plp);
+        hero.addView(playWrap, plp);
 
         // ---- Performance
         LinearLayout perf = card("PERFORMANCE");
@@ -174,7 +238,7 @@ public class MainActivity extends Activity implements Boost.Log {
         manage.addView(mt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         manage.addView(u.text("›", 26, u.onSurfaceVariant, false));
         manage.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, AppsActivity.class)); }
+            public void onClick(View v) { startActivityAnimated(AppsActivity.class); }
         });
         Ui.press(manage);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -194,7 +258,7 @@ public class MainActivity extends Activity implements Boost.Log {
         LinearLayout storage = card("STORAGE");
         u.note(storage, "See every app's cache size and clear it. The space freed is measured.");
         u.button(storage, "Open cache cleaner", Ui.TONAL, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, CacheActivity.class)); }
+            public void onClick(View v) { startActivityAnimated(CacheActivity.class); }
         });
 
         // ---- Tools
@@ -251,6 +315,14 @@ public class MainActivity extends Activity implements Boost.Log {
         logView.setTextIsSelectable(true);
         logView.setText("Nothing yet.");
         logCard.addView(logView);
+
+        if (coldStart) {
+            SplashView splash = new SplashView(this, u);
+            splash.setOnDone(new Runnable() { public void run() { runEntrance(); } });
+            frame.addView(splash);
+        } else {
+            runEntrance();
+        }
     }
 
     private TextView stat(LinearLayout parent, String label, String value) {
@@ -272,11 +344,26 @@ public class MainActivity extends Activity implements Boost.Log {
     }
 
     private void refreshStats() {
-        final String ram = Boost.gb(Boost.freeRam(this));
+        final long ramBytes = Boost.freeRam(this);
+        final String ram = Boost.gb(ramBytes);
         ui.post(new Runnable() {
             public void run() {
                 if (ramStat == null) return;
-                ramStat.setText(ram);
+                if (firstStats) {
+                    firstStats = false;
+                    android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, ramBytes / 1073741824f);
+                    a.setDuration(1100);
+                    a.setStartDelay(1500);
+                    a.setInterpolator(Ui.EMPHASIZED);
+                    a.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                        public void onAnimationUpdate(android.animation.ValueAnimator va) {
+                            ramStat.setText(String.format(java.util.Locale.US, "%.1f GB", (Float) va.getAnimatedValue()));
+                        }
+                    });
+                    a.start();
+                } else {
+                    ramStat.setText(ram);
+                }
                 scaleStat.setText(prefs.scale() >= 100 ? "Native" : prefs.scale() + "%");
                 wideStat.setText(prefs.wide() ? "+" + prefs.stretch() + "%" : "Off");
             }
@@ -302,6 +389,7 @@ public class MainActivity extends Activity implements Boost.Log {
                 if (Sh.ready()) {
                     status.setText("Shizuku connected");
                     statusDot.setColor(0xFF7CFFA0);
+                    if (dotPulse != null) dotPulse.cancel();
                     bg(new Runnable() { public void run() {
                         Boost.selfGrant(MainActivity.this);
                         // Undo blocks left over if a session ended without cleaning up.
@@ -310,9 +398,11 @@ public class MainActivity extends Activity implements Boost.Log {
                 } else if (Sh.binderAlive()) {
                     status.setText("Tap to connect Shizuku");
                     statusDot.setColor(0xFFFFD36E);
+                    if (dotPulse != null && !dotPulse.isStarted()) dotPulse.start();
                 } else {
                     status.setText("Shizuku not running");
                     statusDot.setColor(u.error);
+                    if (dotPulse != null && !dotPulse.isStarted()) dotPulse.start();
                 }
             }
         });

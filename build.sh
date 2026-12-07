@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 DEPS=${DEPS:?set DEPS to the deps folder}
 OUT=build
 rm -rf $OUT && mkdir -p $OUT/gen $OUT/classes $OUT/apk
-aapt package -f -m -J $OUT/gen -M app/AndroidManifest.xml -S app/res -I $DEPS/android.jar -F $OUT/apk/res.apk
+aapt package -f -m -J $OUT/gen -M app/AndroidManifest.xml -S app/res -A app/assets -I $DEPS/android.jar -F $OUT/apk/res.apk
 javac -nowarn --release 8 -encoding UTF-8 -cp $DEPS/android.jar:$DEPS/shizuku-rl.jar -d $OUT/classes \
   $(find app/src $OUT/gen -name '*.java') 2>&1 | grep -v -e '^warning' -e 'warnings$' || true
 test -f $OUT/classes/io/gametuner/MainActivity.class
