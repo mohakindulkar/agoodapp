@@ -227,6 +227,8 @@ public final class Boost {
     // ---------- low-ping Wi-Fi (session only) ----------
 
     /**
+     * Data Saver: other apps can't use data in the background (updates, backups, media downloads
+     * clog a mobile connection and cause ping spikes); the game is whitelisted. Plus
      * Wi-Fi low-latency + high-performance mode (no power-save naps between packets), and background
      * Wi-Fi / Bluetooth scanning paused: those scans pause traffic for a moment and show up as ping spikes.
      * Everything is put back by netRestore() when the session ends.
@@ -234,15 +236,21 @@ public final class Boost {
     public static void netBoost(Context c, Log log) {
         Prefs p = new Prefs(c);
         if (!p.lowPing()) return;
+        int uid = gameUid(c, p.game());
         if (p.netSaved().isEmpty()) {
             String wifi = Sh.run("settings get global wifi_scan_always_enabled").trim();
             String ble = Sh.run("settings get global ble_scan_always_enabled").trim();
-            p.netSaved(wifi + "," + ble);
+            String ds = Sh.run("cmd netpolicy get restrict-background").contains("enabled") ? "1" : "0";
+            String wl = Sh.run("cmd netpolicy list restrict-background-whitelist");
+            boolean add = uid > 0 && !(" " + wl.replaceAll("[^0-9]+", " ") + " ").contains(" " + uid + " ");
+            p.netSaved(wifi + "," + ble + "," + ds + "," + (add ? uid : ""));
         }
         Sh.run("cmd wifi force-low-latency-mode enabled; cmd wifi force-hi-perf-mode enabled;"
                 + " cmd wifi enable-scanning disabled;"
-                + " settings put global wifi_scan_always_enabled 0; settings put global ble_scan_always_enabled 0");
-        log.log("Low-ping Wi-Fi on (low-latency mode, background scans paused)");
+                + " settings put global wifi_scan_always_enabled 0; settings put global ble_scan_always_enabled 0;"
+                + (uid > 0 ? " cmd netpolicy add restrict-background-whitelist " + uid + ";" : "")
+                + " cmd netpolicy set restrict-background true");
+        log.log("Low-ping on: Data Saver for other apps, Wi-Fi low-latency, background scans paused");
     }
 
     /** Lets Wi-Fi scan again (needed to reconnect if the connection drops mid-game). */
@@ -264,8 +272,14 @@ public final class Boost {
                     ? "; settings delete global " + keys[i]
                     : "; settings put global " + keys[i] + " " + Sh.q(val));
         }
+        if (v.length > 2 && "0".equals(v[2])) cmd.append("; cmd netpolicy set restrict-background false");
+        if (v.length > 3 && !v[3].isEmpty()) cmd.append("; cmd netpolicy remove restrict-background-whitelist ").append(v[3]);
         Sh.run(cmd.toString());
         p.netSaved("");
+    }
+
+    private static int gameUid(Context c, String pkg) {
+        try { return c.getPackageManager().getApplicationInfo(pkg, 0).uid; } catch (Throwable t) { return -1; }
     }
 
     /** RAM freed by the last prepare(), for the launcher toast. */

@@ -341,7 +341,7 @@ public class MainActivity extends Activity implements Boost.Log {
         u.note(wide, "Turn wide and the edge fix on or off from the Play tab. In game: ⇔ toggles the stretch, ▴ docks the overlay.");
 
         LinearLayout net = u.card(body, "NETWORK");
-        u.switchRow(net, "Low-ping Wi-Fi", "Low-latency mode and background scans paused while you play. Put back after.",
+        u.switchRow(net, "Low-ping mode", "Mobile data & Wi-Fi: other apps can't download in the background while you play (Data Saver). Wi-Fi also gets low-latency mode. All put back after.",
                 prefs.lowPing(), new M3Switch.Listener() {
                     public void onChange(boolean on) { prefs.lowPing(on); }
                 });
