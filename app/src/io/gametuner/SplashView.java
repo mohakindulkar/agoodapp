@@ -96,7 +96,6 @@ final class SplashView extends FrameLayout {
         t.setGravity(Gravity.CENTER);
         t.setIncludeFontPadding(false);
         t.setText(s);
-        t.setShadowLayer(u.dp(14), 0, 0, Ui.alpha(color, 0.45f));
         return t;
     }
 

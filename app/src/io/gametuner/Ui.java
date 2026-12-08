@@ -128,7 +128,6 @@ final class Ui {
         t.setTextColor(color);
         t.setTypeface(Fonts.pixel(c));
         t.setIncludeFontPadding(false);
-        t.setShadowLayer(dp(12), 0, 0, alpha(color, 0.35f));
         return t;
     }
 
@@ -276,24 +275,23 @@ final class Ui {
      * Expressive toggle tile: big rounded tile that morphs shape (round -> squarer) and fills
      * with the accent color when on.
      */
-    View toggleTile(String icon, String title, boolean on, final M3Switch.Listener l) {
+    View toggleTile(int icon, String title, boolean on, final M3Switch.Listener l) {
         final LinearLayout t = column();
         t.setPadding(dp(16), dp(14), dp(16), dp(14));
         final GradientDrawable g = new GradientDrawable();
         t.setBackground(g);
-        final TextView ic = text(icon, 22, onSurface, false);
-        ic.setTypeface(Typeface.DEFAULT_BOLD);
+        final IconView ic = new IconView(c, icon, onSurface);
         final TextView ti = text(title, 15, onSurface, false);
         ti.setPadding(0, dp(10), 0, 0);
         final TextView st = text("", 12, onSurfaceVariant, false);
-        t.addView(ic);
+        t.addView(ic, new LinearLayout.LayoutParams(dp(30), dp(30)));
         t.addView(ti);
         t.addView(st);
         final boolean[] state = {on};
         final Runnable paint = new Runnable() {
             public void run() {
                 boolean o = state[0];
-                ic.setTextColor(o ? onPrimaryContainer : onSurfaceVariant);
+                ic.setColor(o ? onPrimaryContainer : onSurfaceVariant);
                 ti.setTextColor(o ? onPrimaryContainer : onSurface);
                 st.setTextColor(o ? alpha(onPrimaryContainer, 0.8f) : onSurfaceVariant);
                 st.setText(o ? "On" : "Off");

@@ -32,7 +32,7 @@ import rikka.shizuku.Shizuku;
  * Material 3 Expressive navigation bar, so each screen fits without much scrolling.
  */
 public class MainActivity extends Activity implements Boost.Log {
-    private static final String[] TAB_ICONS = {"▶", "◐", "✦", "⋯"};
+    private static final int[] TAB_ICONS = {IconView.PLAY, IconView.TUNE, IconView.CLEAN, IconView.MORE};
     private static final String[] TAB_NAMES = {"Play", "Tweaks", "Clean", "More"};
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -42,7 +42,8 @@ public class MainActivity extends Activity implements Boost.Log {
     private FrameLayout content;
     private final View[] pages = new View[4];
     private final View[] indicators = new View[4];
-    private final TextView[] navIcons = new TextView[4], navLabels = new TextView[4];
+    private final IconView[] navIcons = new IconView[4];
+    private final TextView[] navLabels = new TextView[4];
     private int tab;
     private LinearLayout nav;
 
@@ -150,7 +151,7 @@ public class MainActivity extends Activity implements Boost.Log {
 
         // ---- floating navigation bar
         nav = buildNav();
-        FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(76), Gravity.BOTTOM);
+        FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(80), Gravity.BOTTOM);
         nlp.setMargins(u.dp(16), 0, u.dp(16), u.dp(16));
         frame.addView(nav, nlp);
         paintNav(false);
@@ -247,16 +248,18 @@ public class MainActivity extends Activity implements Boost.Log {
         playWrap.addView(halo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(64)));
         playWrap.addView(play, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(64)));
         breathe = ValueAnimator.ofFloat(0f, 1f);
-        breathe.setDuration(1600);
-        breathe.setRepeatMode(ValueAnimator.REVERSE);
+        breathe.setDuration(2200);
+        breathe.setRepeatMode(ValueAnimator.RESTART);
         breathe.setRepeatCount(ValueAnimator.INFINITE);
-        breathe.setInterpolator(new AccelerateDecelerateInterpolator());
+        breathe.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        halo.setAlpha(0f);
         breathe.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             public void onAnimationUpdate(ValueAnimator a) {
                 float f = (Float) a.getAnimatedValue();
-                halo.setScaleX(1f + 0.035f * f);
-                halo.setScaleY(1f + 0.16f * f);
-                halo.setAlpha(0.9f - 0.7f * f);
+                // expands evenly around the button and fades out, like a sonar ping
+                halo.setScaleX(1f + 0.05f * f);
+                halo.setScaleY(1f + 0.28f * f);
+                halo.setAlpha(0.6f * (1f - f));
             }
         });
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -271,16 +274,16 @@ public class MainActivity extends Activity implements Boost.Log {
         // quick toggles
         TextView qt = sectionLabel("QUICK TOGGLES");
         body.addView(qt);
-        View fps = u.toggleTile("60", "FPS counter", prefs.fps(), new M3Switch.Listener() {
+        View fps = u.toggleTile(IconView.GAUGE, "FPS counter", prefs.fps(), new M3Switch.Listener() {
             public void onChange(boolean on) { prefs.fps(on); }
         });
-        View wide = u.toggleTile("⇔", "Wide screen", prefs.wide(), new M3Switch.Listener() {
+        View wide = u.toggleTile(IconView.WIDE, "Wide screen", prefs.wide(), new M3Switch.Listener() {
             public void onChange(boolean on) { prefs.wide(on); refreshStats(); }
         });
-        View clean = u.toggleTile("✕", "Close apps", prefs.clean(), new M3Switch.Listener() {
+        View clean = u.toggleTile(IconView.CLOSE_APPS, "Close apps", prefs.clean(), new M3Switch.Listener() {
             public void onChange(boolean on) { prefs.clean(on); }
         });
-        View edge = u.toggleTile("⇤", "Edge touch fix", prefs.edgeFix(), new M3Switch.Listener() {
+        View edge = u.toggleTile(IconView.EDGE, "Edge touch fix", prefs.edgeFix(), new M3Switch.Listener() {
             public void onChange(boolean on) { prefs.edgeFix(on); }
         });
         body.addView(u.grid(2, 10, fps, wide, clean, edge));
@@ -498,19 +501,16 @@ public class MainActivity extends Activity implements Boost.Log {
             View ind = new View(this);
             ind.setBackground(u.round(u.secondaryContainer, 100));
             indicators[i] = ind;
-            iconBox.addView(ind, new FrameLayout.LayoutParams(u.dp(60), u.dp(32), Gravity.CENTER));
-            TextView ic = new TextView(this);
-            ic.setText(TAB_ICONS[i]);
-            ic.setTextSize(17);
-            ic.setGravity(Gravity.CENTER);
-            ic.setIncludeFontPadding(false);
+            iconBox.addView(ind, new FrameLayout.LayoutParams(u.dp(64), u.dp(34), Gravity.CENTER));
+            IconView ic = new IconView(this, TAB_ICONS[i], u.onSurfaceVariant);
             navIcons[i] = ic;
-            iconBox.addView(ic, new FrameLayout.LayoutParams(u.dp(60), u.dp(32), Gravity.CENTER));
-            item.addView(iconBox, new LinearLayout.LayoutParams(u.dp(60), u.dp(32)));
-            TextView label = u.text(TAB_NAMES[i], 12, u.onSurfaceVariant, false);
+            iconBox.addView(ic, new FrameLayout.LayoutParams(u.dp(26), u.dp(26), Gravity.CENTER));
+            item.addView(iconBox, new LinearLayout.LayoutParams(u.dp(64), u.dp(34)));
+            TextView label = u.text(TAB_NAMES[i], 12.5f, u.onSurfaceVariant, false);
+            label.setGravity(Gravity.CENTER);
             label.setPadding(0, u.dp(4), 0, 0);
             navLabels[i] = label;
-            item.addView(label);
+            item.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             item.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { select(idx); }
             });
@@ -522,7 +522,7 @@ public class MainActivity extends Activity implements Boost.Log {
     private void paintNav(boolean animate) {
         for (int i = 0; i < 4; i++) {
             boolean on = i == tab;
-            navIcons[i].setTextColor(on ? u.onSecondaryContainer : u.onSurfaceVariant);
+            navIcons[i].setColor(on ? u.onSecondaryContainer : u.onSurfaceVariant);
             navLabels[i].setTextColor(on ? u.onSurface : u.onSurfaceVariant);
             View ind = indicators[i];
             if (animate) {
