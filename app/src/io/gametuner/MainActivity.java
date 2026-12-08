@@ -338,7 +338,13 @@ public class MainActivity extends Activity implements Boost.Log {
                 prefs.edgeFlip(), new M3Switch.Listener() {
                     public void onChange(boolean on) { prefs.edgeFlip(on); }
                 });
-        u.note(wide, "Turn wide and the edge fix on or off from the Play tab. In game: ⇔ toggles the stretch, ‹ is back.");
+        u.note(wide, "Turn wide and the edge fix on or off from the Play tab. In game: ⇔ toggles the stretch, ▴ docks the overlay.");
+
+        LinearLayout net = u.card(body, "NETWORK");
+        u.switchRow(net, "Low-ping Wi-Fi", "Low-latency mode and background scans paused while you play. Put back after.",
+                prefs.lowPing(), new M3Switch.Listener() {
+                    public void onChange(boolean on) { prefs.lowPing(on); }
+                });
         return body;
     }
 
@@ -440,6 +446,7 @@ public class MainActivity extends Activity implements Boost.Log {
                 bg(new Runnable() { public void run() {
                     Boost.restoreSize(MainActivity.this, MainActivity.this);
                     Boost.unblockApps(MainActivity.this);
+                    Boost.netRestore(MainActivity.this);
                 } });
             }
         });
@@ -735,7 +742,10 @@ public class MainActivity extends Activity implements Boost.Log {
                     dotPulse.cancel();
                     bg(new Runnable() { public void run() {
                         Boost.selfGrant(MainActivity.this);
-                        if (!GameService.isRunning()) Boost.unblockApps(MainActivity.this);
+                        if (!GameService.isRunning()) {
+                            Boost.unblockApps(MainActivity.this);
+                            Boost.netRestore(MainActivity.this);
+                        }
                     } });
                 } else if (Sh.binderAlive()) {
                     status.setText("Tap to connect");

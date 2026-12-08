@@ -81,6 +81,7 @@ public class GameService extends Service {
         game = prefs.game();
         wideWanted = prefs.wide();
         showOverlay();
+        watchWifi();
         new Thread(new Runnable() { public void run() { monitor(); } }, "zt-monitor").start();
         if (prefs.fps()) new Thread(new Runnable() { public void run() { fpsLoop(); } }, "zt-fps").start();
         return START_NOT_STICKY;
@@ -409,8 +410,33 @@ public class GameService extends Service {
         try { Thread.sleep(ms); } catch (InterruptedException ignored) { }
     }
 
+    // ---------------- low-ping Wi-Fi safety ----------------
+
+    private android.net.ConnectivityManager.NetworkCallback wifiCb;
+
+    /** Scans are paused during play; if Wi-Fi drops, turn them back on so it can reconnect. */
+    private void watchWifi() {
+        if (!prefs.lowPing()) return;
+        final android.net.ConnectivityManager cm =
+                (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        wifiCb = new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onLost(android.net.Network n) {
+                new Thread(new Runnable() { public void run() { Boost.netAllowScans(); } }).start();
+            }
+        };
+        try {
+            cm.registerNetworkCallback(new android.net.NetworkRequest.Builder()
+                    .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCb);
+        } catch (Throwable t) { wifiCb = null; }
+    }
+
     private void stopAll() {
         running = false;
+        if (wifiCb != null) {
+            try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(wifiCb); }
+            catch (Throwable ignored) { }
+            wifiCb = null;
+        }
         sRunning = false;
         gameOnScreen = false;
         if (overlay != null) {
@@ -426,6 +452,7 @@ public class GameService extends Service {
                 }
                 if (prefs != null && prefs.savedSize() != null) Boost.restoreSize(GameService.this, logger);
                 Boost.unblockApps(GameService.this);
+                Boost.netRestore(GameService.this);
                 ZWidget.refresh(GameService.this);
             }
         }).start();

@@ -14,6 +14,7 @@ A Shizuku-powered game booster for non-rooted Android 13–15 phones (built for 
 | **App cache cleaner** | Real sizes from `StorageStatsManager` (same as Settings). Clears per app with `pm clear --cache-only`, or everything with `pm trim-caches`, then rescans and shows the space actually freed. |
 | **ZTUNE Play** icon and Quick Settings tile | One tap: boost with your saved settings, then launch the game. |
 | **Home-screen widget** | Stylized PLAY button plus a clean button (closes apps and clears caches, never the game's). |
+| **Low-ping Wi-Fi** (Tweaks → Network, on by default) | During the session only: `cmd wifi force-low-latency-mode enabled`, `force-hi-perf-mode enabled`, background Wi-Fi scanning (`enable-scanning disabled`) and the Wi-Fi / Bluetooth "scan always" settings off. Scans briefly pause traffic and cause ping spikes. If Wi-Fi drops, scanning is turned back on so it can reconnect. Everything goes back when the game closes. |
 | **Settings** | Haptic feedback (off by default), Material You colors or the fixed Material 3 Expressive palette. |
 | **UI** | Hand-built Material 3 Expressive-style design: Material You colors, springy buttons, animated switches and sliders. Overlay is just the FPS number, ⇔ (wide) and ▴ (dock). |
 

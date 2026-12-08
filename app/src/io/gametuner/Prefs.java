@@ -62,6 +62,14 @@ public final class Prefs {
     public boolean edgeFlip() { return p.getBoolean("edgeFlip", false); }
     public void edgeFlip(boolean v) { p.edit().putBoolean("edgeFlip", v).apply(); }
 
+    /** Low-ping Wi-Fi during the session. On by default. */
+    public boolean lowPing() { return p.getBoolean("lowPing", true); }
+    public void lowPing(boolean v) { p.edit().putBoolean("lowPing", v).apply(); }
+
+    /** Scan settings saved before lowPing changed them ("wifiAlways,bleAlways"); empty = nothing to restore. */
+    public String netSaved() { return p.getString("netSaved", ""); }
+    public void netSaved(String v) { p.edit().putString("netSaved", v).apply(); }
+
     /** Overlay docked at top centre (FPS only). */
     public boolean docked() { return p.getBoolean("dock", false); }
     public void docked(boolean v) { p.edit().putBoolean("dock", v).apply(); }

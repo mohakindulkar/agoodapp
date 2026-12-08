@@ -220,7 +220,52 @@ public final class Boost {
         blockApps(c, log);
         applyScale(c, log);
         if (p.wide()) applyNarrow(c, log);
+        netBoost(c, log);
         return true;
+    }
+
+    // ---------- low-ping Wi-Fi (session only) ----------
+
+    /**
+     * Wi-Fi low-latency + high-performance mode (no power-save naps between packets), and background
+     * Wi-Fi / Bluetooth scanning paused: those scans pause traffic for a moment and show up as ping spikes.
+     * Everything is put back by netRestore() when the session ends.
+     */
+    public static void netBoost(Context c, Log log) {
+        Prefs p = new Prefs(c);
+        if (!p.lowPing()) return;
+        if (p.netSaved().isEmpty()) {
+            String wifi = Sh.run("settings get global wifi_scan_always_enabled").trim();
+            String ble = Sh.run("settings get global ble_scan_always_enabled").trim();
+            p.netSaved(wifi + "," + ble);
+        }
+        Sh.run("cmd wifi force-low-latency-mode enabled; cmd wifi force-hi-perf-mode enabled;"
+                + " cmd wifi enable-scanning disabled;"
+                + " settings put global wifi_scan_always_enabled 0; settings put global ble_scan_always_enabled 0");
+        log.log("Low-ping Wi-Fi on (low-latency mode, background scans paused)");
+    }
+
+    /** Lets Wi-Fi scan again (needed to reconnect if the connection drops mid-game). */
+    public static void netAllowScans() {
+        Sh.run("cmd wifi enable-scanning enabled");
+    }
+
+    public static void netRestore(Context c) {
+        Prefs p = new Prefs(c);
+        String saved = p.netSaved();
+        if (saved.isEmpty()) return;
+        String[] v = saved.split(",", -1);
+        StringBuilder cmd = new StringBuilder("cmd wifi force-low-latency-mode disabled; cmd wifi force-hi-perf-mode disabled;"
+                + " cmd wifi enable-scanning enabled");
+        String[] keys = {"wifi_scan_always_enabled", "ble_scan_always_enabled"};
+        for (int i = 0; i < 2; i++) {
+            String val = i < v.length ? v[i] : "null";
+            cmd.append(val.isEmpty() || val.equals("null")
+                    ? "; settings delete global " + keys[i]
+                    : "; settings put global " + keys[i] + " " + Sh.q(val));
+        }
+        Sh.run(cmd.toString());
+        p.netSaved("");
     }
 
     /** RAM freed by the last prepare(), for the launcher toast. */
