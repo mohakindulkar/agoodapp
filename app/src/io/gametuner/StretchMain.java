@@ -17,15 +17,20 @@ import java.lang.reflect.Method;
  * Control over stdin: a line "on" or "off" turns stretching on or off. Exits when stdin
  * closes (i.e. when the app stops it or dies).
  *
- * usage: app_process / io.gametuner.StretchMain <physShort> <physLong>
+ * usage: app_process / io.gametuner.StretchMain <physShort> <physLong> [edgeFix 0|1] [flip 0|1]
  */
 public final class StretchMain {
-    private static volatile boolean enabled = true;
+    static volatile boolean enabled = true;
+    static volatile int rot, lw, lh;   // current display state, shared with EdgeTouch
     private static volatile boolean kick;
 
     public static void main(String[] args) {
         try {
-            run(Integer.parseInt(args[0]), Integer.parseInt(args[1]));
+            int w = Integer.parseInt(args[0]), h = Integer.parseInt(args[1]);
+            boolean edge = args.length < 3 || args[2].equals("1");
+            boolean flip = args.length > 3 && args[3].equals("1");
+            if (edge) new EdgeTouch(w, h, flip).start();
+            run(w, h);
         } catch (Throwable t) {
             System.out.println("FATAL " + t);
             t.printStackTrace(System.out);
@@ -72,6 +77,7 @@ public final class StretchMain {
         while (true) {
             Object info = getInfo.invoke(dmg, 0);
             int rot = fRot.getInt(info), lw = fW.getInt(info), lh = fH.getInt(info);
+            StretchMain.rot = rot; StretchMain.lw = lw; StretchMain.lh = lh;
             String key = rot + ":" + lw + "x" + lh;
             long now = System.currentTimeMillis();
             if (!enabled) { last = ""; Thread.sleep(100); continue; }

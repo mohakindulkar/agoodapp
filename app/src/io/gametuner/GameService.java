@@ -112,7 +112,9 @@ public class GameService extends Service {
         t.setText(text);
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
-        t.setPadding(dp(9), dp(1), dp(1), dp(1));
+        t.setGravity(Gravity.CENTER);
+        t.setMinWidth(dp(34));
+        t.setPadding(dp(8), dp(4), dp(8), dp(4));
         return t;
     }
 
@@ -132,14 +134,15 @@ public class GameService extends Service {
         bg.setColor(0x80000000);
         bg.setCornerRadius(dp(20));
         box.setBackground(bg);
-        box.setPadding(dp(8), dp(3), dp(8), dp(3));
+        box.setPadding(dp(10), dp(3), dp(4), dp(3));
 
         fpsText = new TextView(this);
         fpsText.setTextColor(0xFF7CFFA0);
         fpsText.setTextSize(13);
         fpsText.setTypeface(Fonts.cal(this));
         fpsText.setIncludeFontPadding(false);
-        fpsText.setMinWidth(dp(18));
+        fpsText.setMinWidth(dp(22));
+        fpsText.setPadding(0, dp(4), dp(2), dp(4));
         fpsText.setGravity(Gravity.CENTER);
         fpsText.setText(wantFps ? "–" : "⠿");
         box.addView(fpsText);
@@ -235,7 +238,7 @@ public class GameService extends Service {
         String apk = getApplicationInfo().sourceDir;
         try {
             stretchProc = Sh.spawn("CLASSPATH=" + Sh.q(apk) + " exec app_process / io.gametuner.StretchMain "
-                    + ph[0] + " " + ph[1] + " 2>&1");
+                    + ph[0] + " " + ph[1] + " " + (prefs.edgeFix() ? 1 : 0) + " " + (prefs.edgeFlip() ? 1 : 0) + " 2>&1");
             stretchIn = stretchProc.getOutputStream();
             final Process p = stretchProc;
             new Thread(new Runnable() {

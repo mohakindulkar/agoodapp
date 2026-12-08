@@ -60,7 +60,7 @@ final class M3Slider extends View {
                 int v = clamp(Math.round(min + f * (max - min)));
                 if (v != value) {
                     value = v;
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    ui.buzz(this, HapticFeedbackConstants.CLOCK_TICK);
                     if (listener != null) listener.onChange(value, true);
                 }
                 animPos(frac(value), e.getActionMasked() == MotionEvent.ACTION_DOWN ? 220 : 70);

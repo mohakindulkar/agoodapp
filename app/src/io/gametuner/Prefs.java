@@ -53,4 +53,19 @@ public final class Prefs {
     /** Apps whose background running we blocked and must allow again ("" = none). */
     public Set<String> blockedNow() { return new HashSet<String>(p.getStringSet("blockedNow", new HashSet<String>())); }
     public void blockedNow(Set<String> v) { p.edit().putStringSet("blockedNow", new HashSet<String>(v)).apply(); }
+
+    /** Re-send touches that start in the side strips while stretched (fixes edge buttons + back swipe). */
+    public boolean edgeFix() { return p.getBoolean("edgeFix", true); }
+    public void edgeFix(boolean v) { p.edit().putBoolean("edgeFix", v).apply(); }
+
+    /** Use the other landscape direction for edge touches, if they land on the wrong side. */
+    public boolean edgeFlip() { return p.getBoolean("edgeFlip", false); }
+    public void edgeFlip(boolean v) { p.edit().putBoolean("edgeFlip", v).apply(); }
+
+    public boolean haptics() { return p.getBoolean("haptics", false); }
+    public void haptics(boolean v) { p.edit().putBoolean("haptics", v).apply(); }
+
+    /** true = Material You colors from the wallpaper, false = fixed Expressive palette. */
+    public boolean dynamicColor() { return p.getBoolean("dyn", true); }
+    public void dynamicColor(boolean v) { p.edit().putBoolean("dyn", v).apply(); }
 }

@@ -36,7 +36,7 @@ final class M3Switch extends View {
 
     void toggle() {
         setChecked(!checked, true);
-        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        ui.buzz(this, HapticFeedbackConstants.CLOCK_TICK);
         if (listener != null) listener.onChange(checked);
     }
 

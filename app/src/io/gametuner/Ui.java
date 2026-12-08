@@ -33,13 +33,16 @@ final class Ui {
     final int secondaryContainer, onSecondaryContainer, tertiary, tertiaryContainer, onTertiaryContainer;
     final int surface, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest;
     final int onSurface, onSurfaceVariant, outline, error;
+    final boolean haptics;
 
     static final Interpolator EMPHASIZED = new PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
     static final Interpolator SPRING = new OvershootInterpolator(1.6f);
 
     Ui(Context c) {
         this.c = c;
-        if (Build.VERSION.SDK_INT >= 31) {
+        Prefs prefs = new Prefs(c);
+        haptics = prefs.haptics();
+        if (Build.VERSION.SDK_INT >= 31 && prefs.dynamicColor()) {
             primary = col(android.R.color.system_accent1_200);
             onPrimary = col(android.R.color.system_accent1_800);
             primaryContainer = col(android.R.color.system_accent1_700);
@@ -57,11 +60,12 @@ final class Ui {
             onSurfaceVariant = col(android.R.color.system_neutral2_200);
             outline = col(android.R.color.system_neutral2_400);
         } else {
-            primary = 0xFFA8C7FA; onPrimary = 0xFF062E6F; primaryContainer = 0xFF0842A0; onPrimaryContainer = 0xFFD3E3FD;
-            secondaryContainer = 0xFF3E4759; onSecondaryContainer = 0xFFDAE2F9;
-            tertiary = 0xFFF5B7E6; tertiaryContainer = 0xFF5E2B58; onTertiaryContainer = 0xFFFFD7F2;
-            surface = 0xFF111318; surfaceContainer = 0xFF1D2024; surfaceContainerHigh = 0xFF282A2F;
-            surfaceContainerHighest = 0xFF33353A; onSurface = 0xFFE2E2E9; onSurfaceVariant = 0xFFC4C6D0; outline = 0xFF8E9099;
+            // Material 3 Expressive baseline (dark)
+            primary = 0xFFD0BCFF; onPrimary = 0xFF381E72; primaryContainer = 0xFF4F378B; onPrimaryContainer = 0xFFEADDFF;
+            secondaryContainer = 0xFF4A4458; onSecondaryContainer = 0xFFE8DEF8;
+            tertiary = 0xFFEFB8C8; tertiaryContainer = 0xFF633B48; onTertiaryContainer = 0xFFFFD8E4;
+            surface = 0xFF141218; surfaceContainer = 0xFF211F26; surfaceContainerHigh = 0xFF2B2930;
+            surfaceContainerHighest = 0xFF36343B; onSurface = 0xFFE6E0E9; onSurfaceVariant = 0xFFCAC4D0; outline = 0xFF938F99;
         }
         error = 0xFFFFB4AB;
     }
@@ -97,6 +101,11 @@ final class Ui {
 
     Drawable ripple(int bg, float radiusDp, int rippleOn) {
         return new RippleDrawable(ColorStateList.valueOf(alpha(rippleOn, 0.16f)), round(bg, radiusDp), round(Color.WHITE, radiusDp));
+    }
+
+    /** Haptic feedback, only if enabled in settings. */
+    void buzz(View v, int type) {
+        if (haptics) v.performHapticFeedback(type);
     }
 
     // ---------------- text ----------------
@@ -203,7 +212,7 @@ final class Ui {
         b.setClickable(true);
         b.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                buzz(v, HapticFeedbackConstants.VIRTUAL_KEY);
                 l.onClick(v);
             }
         });

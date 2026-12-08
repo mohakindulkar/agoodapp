@@ -9,9 +9,11 @@ A Shizuku-powered game booster for non-rooted Android 13–15 phones (built for 
 | **Apps & memory** | Each app is **Keep** (never closed), **Close** (closed once before playing, the default) or **Block** (closed and kept closed for the whole session: background running is blocked through appops and the app is closed again if it restarts; everything is undone when the session ends). Free RAM is measured before and after. |
 | **FPS overlay** | Game frame rate from SurfaceFlinger: `--latency` per-frame timestamps, falling back to `--timestats`. If it still shows `--`, the app saves a diagnostic report; open it from **FPS diagnostics**. |
 | **Wide (stretched) game** | Narrower `wm size`, plus a SurfaceFlinger display projection that stretches the picture across the whole panel. Only active while the game is on screen; home, recents and other apps get the normal screen back. |
-| **◀ BACK chip** | Edge back-swipes don't register while stretched, so the overlay has a back key (`input keyevent 4`). |
+| **Edge touch fix** | While stretched, Android still thinks the screen is letterboxed and drops touches that start in the side strips, which kills edge back-swipes and buttons at the far edges. The stretch helper reads the raw touchscreen (as `getevent` does) and re-sends those gestures at the right on-screen position. |
+| **‹ back chip** | Back key on the overlay (`input keyevent 4`), as a fallback. |
 | **App cache cleaner** | Real sizes from `StorageStatsManager` (same as Settings). Clears per app with `pm clear --cache-only`, or everything with `pm trim-caches`, then rescans and shows the space actually freed. |
 | **ZTUNE Play** icon and Quick Settings tile | One tap: boost with your saved settings, then launch the game. |
+| **Settings** | Haptic feedback (off by default), Material You colors or the fixed Material 3 Expressive palette. |
 | **UI** | Hand-built Material 3 Expressive-style design: Material You colors, springy buttons, animated switches and sliders. Overlay is just the FPS number, ⇔ (wide) and ‹ (back). |
 
 If the screen ever gets stuck stretched, open STAGE Z-Tune and tap **Restore screen**, or run `wm size reset` in aShell.

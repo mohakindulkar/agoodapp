@@ -168,7 +168,7 @@ public class MainActivity extends Activity implements Boost.Log {
         play.setClickable(true);
         play.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
+                u.buzz(v, android.view.HapticFeedbackConstants.CONFIRM);
                 boostAndLaunch();
             }
         });
@@ -220,8 +220,15 @@ public class MainActivity extends Activity implements Boost.Log {
         }, new M3Slider.Listener() {
             public void onChange(int v, boolean user) { prefs.stretch(v); refreshStats(); }
         });
-        u.note(wide, "In game the overlay has ⇔ to turn the stretch on or off and ‹ for back, because edge "
-                + "swipes don't register while the screen is stretched.");
+        u.switchRow(wide, "Edge touch fix", "Makes back swipes and buttons at the far edges work while stretched",
+                prefs.edgeFix(), new M3Switch.Listener() {
+                    public void onChange(boolean on) { prefs.edgeFix(on); }
+                });
+        u.switchRow(wide, "Flip edge touch side", "Only if edge taps land on the opposite side",
+                prefs.edgeFlip(), new M3Switch.Listener() {
+                    public void onChange(boolean on) { prefs.edgeFlip(on); }
+                });
+        u.note(wide, "In game the overlay has ⇔ to turn the stretch on or off and ‹ for back.");
 
         // ---- Apps & memory
         LinearLayout apps = card("APPS & MEMORY");
@@ -260,6 +267,17 @@ public class MainActivity extends Activity implements Boost.Log {
         u.button(storage, "Open cache cleaner", Ui.TONAL, new View.OnClickListener() {
             public void onClick(View v) { startActivityAnimated(CacheActivity.class); }
         });
+
+        // ---- Settings
+        LinearLayout set = card("SETTINGS");
+        u.switchRow(set, "Haptic feedback", "Vibrate on buttons, switches and slider steps", prefs.haptics(),
+                new M3Switch.Listener() {
+                    public void onChange(boolean on) { prefs.haptics(on); recreateSoon(); }
+                });
+        u.switchRow(set, "Material You colors", "On: colors from your wallpaper. Off: Material 3 Expressive palette",
+                prefs.dynamicColor(), new M3Switch.Listener() {
+                    public void onChange(boolean on) { prefs.dynamicColor(on); recreateSoon(); }
+                });
 
         // ---- Tools
         LinearLayout tools = card("TOOLS");
@@ -427,6 +445,11 @@ public class MainActivity extends Activity implements Boost.Log {
     }
 
     private void bg(Runnable r) { new Thread(r).start(); }
+
+    /** Rebuild the screen with the new settings once the switch animation has played. */
+    private void recreateSoon() {
+        ui.postDelayed(new Runnable() { public void run() { recreate(); } }, 380);
+    }
 
     private boolean logEmpty = true;
 

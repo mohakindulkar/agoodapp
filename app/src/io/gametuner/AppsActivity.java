@@ -212,7 +212,7 @@ public class AppsActivity extends Activity {
                     h.segBg[k] = g;
                     s.setOnClickListener(new View.OnClickListener() {
                         public void onClick(View view) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            u.buzz(view, HapticFeedbackConstants.CLOCK_TICK);
                             int before = stateOf(h.app.pkg);
                             setState(h.app.pkg, state);
                             paint(h, before, true);
