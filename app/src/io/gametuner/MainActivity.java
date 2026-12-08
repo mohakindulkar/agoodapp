@@ -109,7 +109,8 @@ public class MainActivity extends Activity implements Boost.Log {
 
     @Override
     public void onBackPressed() {
-        if (tab != 0) select(0);
+        if (sheetClose != null) sheetClose.run();
+        else if (tab != 0) select(0);
         else super.onBackPressed();
     }
 
@@ -156,8 +157,10 @@ public class MainActivity extends Activity implements Boost.Log {
         frame.addView(nav, nlp);
         paintNav(false);
 
+        nav.setVisibility(View.INVISIBLE);   // slides in after the intro
         if (coldStart) {
             SplashView splash = new SplashView(this, u);
+            splash.setElevation(u.dp(40));
             splash.setOnDone(new Runnable() { public void run() { runEntrance(); } });
             frame.addView(splash);
         } else {
@@ -185,8 +188,9 @@ public class MainActivity extends Activity implements Boost.Log {
         for (int i = 0; i < entrance.size(); i++) u.enter(entrance.get(i), i);
         ViewGroup body = (ViewGroup) ((ScrollView) pages[tab]).getChildAt(0);
         for (int i = 0; i < body.getChildCount(); i++) u.enter(body.getChildAt(i), i + 1);
-        nav.setTranslationY(u.dp(120));
-        nav.animate().translationY(0).setStartDelay(200).setDuration(650).setInterpolator(Ui.EMPHASIZED).start();
+        nav.setTranslationY(u.dp(140));
+        nav.setVisibility(View.VISIBLE);
+        nav.animate().translationY(0).setStartDelay(350).setDuration(700).setInterpolator(Ui.EMPHASIZED).start();
         Fonts.scramble(wordStage, "STAGE", 600, 80);
         Fonts.scramble(wordZ, "Z-Tune", 650, 260);
     }
@@ -389,6 +393,15 @@ public class MainActivity extends Activity implements Boost.Log {
         });
         srow.addView(openCache, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, u.dp(48)));
         storage.addView(srow);
+
+        LinearLayout logCard = u.card(body, "ACTIVITY");
+        ScrollView ls = new ScrollView(this);
+        ls.setVerticalScrollBarEnabled(false);
+        logView = u.text("Nothing yet.", 12, u.onSurfaceVariant, false);
+        logView.setTypeface(Typeface.MONOSPACE);
+        logView.setTextIsSelectable(true);
+        ls.addView(logView);
+        logCard.addView(ls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(96)));
         return body;
     }
 
@@ -475,15 +488,112 @@ public class MainActivity extends Activity implements Boost.Log {
         prow.addView(pkg, pkl);
         tools.addView(prow);
 
-        LinearLayout logCard = u.card(body, "ACTIVITY");
-        ScrollView ls = new ScrollView(this);
-        ls.setVerticalScrollBarEnabled(false);
-        logView = u.text("Nothing yet.", 12, u.onSurfaceVariant, false);
-        logView.setTypeface(Typeface.MONOSPACE);
-        logView.setTextIsSelectable(true);
-        ls.addView(logView);
-        logCard.addView(ls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(110)));
+        // ---- Sniper 1v1
+        LinearLayout duel = u.card(body, null);
+        duel.setBackground(u.round(u.tertiaryContainer, 28));
+        LinearLayout drow = u.row();
+        LinearLayout dt = u.column();
+        dt.addView(u.text("Sniper 1v1", 18, u.onTertiaryContainer, true));
+        dt.addView(u.text("Think you can outsnipe Griff? Add me in CODM", 12.5f, Ui.alpha(u.onTertiaryContainer, 0.8f), false));
+        drow.addView(dt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView go = u.button(null, "Challenge", Ui.FILLED, new View.OnClickListener() {
+            public void onClick(View v) { showDuelSheet(); }
+        });
+        go.setBackground(u.ripple(u.onTertiaryContainer, 100, u.tertiaryContainer));
+        go.setTextColor(u.tertiaryContainer);
+        drow.addView(go, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, u.dp(48)));
+        duel.addView(drow);
         return body;
+    }
+
+    // ----------------------- Sniper 1v1 sheet -----------------------
+
+    private void showDuelSheet() {
+        final FrameLayout frame = (FrameLayout) nav.getParent();
+        final View scrim = new View(this);
+        scrim.setBackgroundColor(0x99000000);
+        scrim.setAlpha(0f);
+        scrim.setElevation(u.dp(30));
+        frame.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final LinearLayout sheet = u.column();
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(u.surfaceContainerHigh);
+        float r = u.dp(32);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        sheet.setBackground(bg);
+        sheet.setElevation(u.dp(31));
+        sheet.setPadding(u.dp(24), u.dp(12), u.dp(24), u.dp(32));
+        sheet.setClickable(true);
+        View handle = new View(this);
+        handle.setBackground(u.round(u.outline, 100));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(u.dp(36), u.dp(4));
+        hl.gravity = Gravity.CENTER_HORIZONTAL;
+        hl.bottomMargin = u.dp(18);
+        sheet.addView(handle, hl);
+
+        TextView h = u.display("SNIPER 1v1", 26, u.tertiary);
+        sheet.addView(h);
+        TextView sub = u.text("Snipers only. Add me in CODM and send a room invite.", 14, u.onSurfaceVariant, false);
+        sub.setPadding(0, u.dp(6), 0, u.dp(16));
+        sheet.addView(sub);
+
+        sheet.addView(infoRow("In-game name", Credits.IGN.isEmpty() ? "Coming soon" : Credits.IGN));
+        sheet.addView(infoRow("UID", Credits.UID.isEmpty() ? "Coming soon" : Credits.UID));
+
+        TextView how = u.text("In CODM: Social → Add friends → search by UID → paste.", 12.5f, u.onSurfaceVariant, false);
+        how.setPadding(0, u.dp(12), 0, u.dp(4));
+        sheet.addView(how);
+
+        TextView copy = u.button(null, "Copy UID", Ui.TONAL, new View.OnClickListener() {
+            public void onClick(View v) {
+                if (Credits.UID.isEmpty()) { ((TextView) v).setText("UID not added yet"); return; }
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("CODM UID", Credits.UID));
+                ((TextView) v).setText("Copied ✓");
+            }
+        });
+        TextView open = u.button(null, "Open CODM", Ui.FILLED, new View.OnClickListener() {
+            public void onClick(View v) {
+                Intent i = getPackageManager().getLaunchIntentForPackage(prefs.game());
+                if (i != null) startActivity(i);
+            }
+        });
+        LinearLayout btns = u.grid(2, 10, copy, open);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = u.dp(10);
+        sheet.addView(btns, bl);
+
+        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        frame.addView(sheet, sl);
+        sheet.setTranslationY(u.dp(500));
+        sheet.animate().translationY(0).setDuration(480).setInterpolator(Ui.EMPHASIZED).start();
+        scrim.animate().alpha(1f).setDuration(300).start();
+        final Runnable close = new Runnable() {
+            public void run() {
+                sheet.animate().translationY(sheet.getHeight() + u.dp(40)).setDuration(300).setInterpolator(Ui.EMPHASIZED)
+                        .withEndAction(new Runnable() { public void run() { frame.removeView(sheet); } }).start();
+                scrim.animate().alpha(0f).setDuration(300)
+                        .withEndAction(new Runnable() { public void run() { frame.removeView(scrim); } }).start();
+                sheetClose = null;
+            }
+        };
+        sheetClose = close;
+        scrim.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { close.run(); } });
+    }
+
+    private Runnable sheetClose;
+
+    private View infoRow(String label, String value) {
+        LinearLayout r = u.row();
+        r.setBackground(u.round(u.surfaceContainerHighest, 18));
+        r.setPadding(u.dp(16), u.dp(14), u.dp(16), u.dp(14));
+        r.addView(u.text(label, 13, u.onSurfaceVariant, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        r.addView(u.text(value, 16, u.onSurface, true));
+        LinearLayout wrap = u.column();
+        wrap.setPadding(0, u.dp(4), 0, u.dp(4));
+        wrap.addView(r);
+        return wrap;
     }
 
     // ======================= navigation =======================
