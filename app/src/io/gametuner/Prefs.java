@@ -66,6 +66,10 @@ public final class Prefs {
     public boolean recorder() { return p.getBoolean("rec", false); }
     public void recorder(boolean v) { p.edit().putBoolean("rec", v).apply(); }
 
+    /** Overlay docked at top centre (FPS only). */
+    public boolean docked() { return p.getBoolean("dock", false); }
+    public void docked(boolean v) { p.edit().putBoolean("dock", v).apply(); }
+
     public boolean haptics() { return p.getBoolean("haptics", false); }
     public void haptics(boolean v) { p.edit().putBoolean("haptics", v).apply(); }
 

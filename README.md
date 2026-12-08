@@ -10,13 +10,13 @@ A Shizuku-powered game booster for non-rooted Android 13–15 phones (built for 
 | **FPS overlay** | Game frame rate from SurfaceFlinger: `--latency` per-frame timestamps, falling back to `--timestats`. If it still shows `--`, the app saves a diagnostic report; open it from **FPS diagnostics**. |
 | **Wide (stretched) game** | Narrower `wm size`, plus a SurfaceFlinger display projection that stretches the picture across the whole panel. Only active while the game is on screen; home, recents and other apps get the normal screen back. |
 | **Edge touch fix** | While stretched, Android still thinks the screen is letterboxed and drops touches that start in the side strips, which kills edge back-swipes and buttons at the far edges. The stretch helper reads the raw touchscreen (as `getevent` does) and re-sends those gestures at the right on-screen position. |
-| **‹ back chip** | Back key on the overlay (`input keyevent 4`), as a fallback. |
+| **▴ dock** | Docks the overlay at top centre as just the FPS number. Tap the number to bring the full overlay back where it was. |
 | **App cache cleaner** | Real sizes from `StorageStatsManager` (same as Settings). Clears per app with `pm clear --cache-only`, or everything with `pm trim-caches`, then rescans and shows the space actually freed. |
 | **ZTUNE Play** icon and Quick Settings tile | One tap: boost with your saved settings, then launch the game. |
 | **Home-screen widget** | Stylized PLAY button plus a clean button (closes apps and clears caches, never the game's). |
-| **ZTUNE Beta: lightweight screen record** | Off by default (More → ZTUNE Beta). While playing, a rec button sits on the right edge: tap to record, tap again to stop and save. Hardware H.264, 720p, 60 fps, 8 Mbps (about 60 MB per minute), plus game audio as AAC 128 kbps. Clips go to `Movies/STAGE Z-Tune`. Shizuku pre-allows the `PROJECT_MEDIA` app-op, so the capture dialog is skipped. |
+| **ZTUNE Beta: lightweight screen record** | Off by default (More → ZTUNE Beta). While playing, a rec button sits on the right edge: tap to record, tap again to stop and save. Hardware H.264, 720p, 60 fps, 6 Mbps (about 45 MB per minute), best-effort encoder priority, and on Android 14+ the mirror is capped at 60 Hz so it doesn't redraw at 120 Hz against the game, plus game audio as AAC 128 kbps. Clips go to `Movies/STAGE Z-Tune`. Shizuku pre-allows the `PROJECT_MEDIA` app-op, so the capture dialog is skipped. |
 | **Settings** | Haptic feedback (off by default), Material You colors or the fixed Material 3 Expressive palette. |
-| **UI** | Hand-built Material 3 Expressive-style design: Material You colors, springy buttons, animated switches and sliders. Overlay is just the FPS number, ⇔ (wide) and ‹ (back). |
+| **UI** | Hand-built Material 3 Expressive-style design: Material You colors, springy buttons, animated switches and sliders. Overlay is just the FPS number, ⇔ (wide) and ▴ (dock). |
 
 If the screen ever gets stuck stretched, open STAGE Z-Tune and tap **Restore screen**, or run `wm size reset` in aShell.
 

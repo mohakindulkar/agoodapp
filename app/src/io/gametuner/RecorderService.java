@@ -46,7 +46,7 @@ import java.util.Locale;
 public class RecorderService extends Service {
     private static final String TAG = "ZT-REC";
     private static final String CH = "rec";
-    private static final int SHORT_SIDE = 720, FPS = 60, VIDEO_BPS = 8_000_000, AUDIO_BPS = 128_000, RATE = 48000;
+    private static final int SHORT_SIDE = 720, FPS = 60, VIDEO_BPS = 6_000_000, AUDIO_BPS = 128_000, RATE = 48000;
 
     static volatile boolean recording;
     static volatile long startedAt;
@@ -138,7 +138,7 @@ public class RecorderService extends Service {
         vf.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, FPS);          // cap 120 Hz screen to 60 fps
         vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
         vf.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000);
-        vf.setInteger(MediaFormat.KEY_PRIORITY, 0);                     // realtime
+        vf.setInteger(MediaFormat.KEY_PRIORITY, 1);                     // best effort: the game comes first
         venc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
         venc.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
         Surface input = venc.createInputSurface();
@@ -157,8 +157,10 @@ public class RecorderService extends Service {
 
         audioOn = setupAudio();
 
-        vd = mp.createVirtualDisplay("ztune-rec", w, h, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                input, null, null);
+        vd = mirror60(w, h, dpi, input);
+        if (vd == null)
+            vd = mp.createVirtualDisplay("ztune-rec", w, h, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    input, null, null);
 
         recording = true;
         startedAt = System.currentTimeMillis();
@@ -169,6 +171,33 @@ public class RecorderService extends Service {
             aThread.start();
         }
         toast("Recording" + (audioOn ? "" : " (no game audio)"));
+    }
+
+    /**
+     * The screen runs at 120 Hz, and a normal mirror makes SurfaceFlinger redraw the recording copy
+     * 120 times a second on the GPU, fighting the game. Android 14+ can cap that copy at 60 Hz, which
+     * halves the extra GPU work. The call is not public, so it goes through reflection (Shizuku adds a
+     * hidden-API exemption for it); null = not available, use the normal mirror.
+     */
+    private VirtualDisplay mirror60(int w, int h, int dpi, Surface input) {
+        if (android.os.Build.VERSION.SDK_INT < 34) return null;
+        try {
+            Class<?> cfgClass = Class.forName("android.hardware.display.VirtualDisplayConfig");
+            Class<?> bc = Class.forName("android.hardware.display.VirtualDisplayConfig$Builder");
+            Object b = bc.getConstructor(String.class, int.class, int.class, int.class).newInstance("ztune-rec", w, h, dpi);
+            bc.getMethod("setFlags", int.class).invoke(b, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR);
+            bc.getMethod("setSurface", Surface.class).invoke(b, input);
+            bc.getMethod("setRequestedRefreshRate", float.class).invoke(b, (float) FPS);
+            Object cfg = bc.getMethod("build").invoke(b);
+            java.lang.reflect.Method m = MediaProjection.class.getMethod("createVirtualDisplay",
+                    cfgClass, VirtualDisplay.Callback.class, Handler.class);
+            VirtualDisplay v = (VirtualDisplay) m.invoke(mp, cfg, null, null);
+            Log.i(TAG, "mirror capped at " + FPS + " Hz");
+            return v;
+        } catch (Throwable t) {
+            Log.w(TAG, "60 Hz mirror not available, using normal mirror", t);
+            return null;
+        }
     }
 
     private static int even(float v) { int i = Math.round(v); return i - (i % 2); }

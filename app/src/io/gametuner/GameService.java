@@ -159,16 +159,15 @@ public class GameService extends Service {
             });
             box.addView(wideBtn);
             updateWideLabel();
-
-            // Edge back-swipes don't work while the screen is stretched, so offer a back key.
-            TextView back = chip("‹", Color.WHITE, 18);
-            back.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    new Thread(new Runnable() { public void run() { Sh.run("input keyevent 4"); } }).start();
-                }
-            });
-            box.addView(back);
         }
+
+        // ▴ docks the overlay at top centre as just the FPS number; tapping the number brings it back.
+        dockBtn = chip("▴", Color.WHITE, 15);
+        dockBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { setDocked(true); }
+        });
+        box.addView(dockBtn);
+        overlayBox = box;
 
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -181,17 +180,24 @@ public class GameService extends Service {
         lp.x = dp(40);
         lp.y = dp(4);
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        overlayLp = lp;
 
         fpsText.setOnTouchListener(new View.OnTouchListener() {
-            float sx, sy; int ox, oy;
+            float sx, sy; int ox, oy; boolean moved;
             public boolean onTouch(View v, MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        sx = e.getRawX(); sy = e.getRawY(); ox = lp.x; oy = lp.y; return true;
+                        sx = e.getRawX(); sy = e.getRawY(); ox = lp.x; oy = lp.y; moved = false; return true;
                     case MotionEvent.ACTION_MOVE:
+                        if (docked) return true;   // docked: stays put at top centre
+                        if (!moved && Math.hypot(e.getRawX() - sx, e.getRawY() - sy) < dp(6)) return true;
+                        moved = true;
                         lp.x = ox + (int) (e.getRawX() - sx);
                         lp.y = oy + (int) (e.getRawY() - sy);
                         try { wm.updateViewLayout(overlay, lp); } catch (Throwable ignored) { }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved && docked) setDocked(false);
                         return true;
                 }
                 return false;
@@ -201,6 +207,33 @@ public class GameService extends Service {
         overlay = box;
         overlay.setVisibility(View.GONE);   // shown only while the game is on screen
         wm.addView(overlay, lp);
+        if (prefs.docked()) setDocked(true);
+    }
+
+    private LinearLayout overlayBox;
+    private TextView dockBtn;
+    private WindowManager.LayoutParams overlayLp;
+    private boolean docked;
+    private int undockX, undockY;
+
+    private void setDocked(boolean d) {
+        if (overlay == null || d == docked) return;
+        docked = d;
+        prefs.docked(d);
+        WindowManager.LayoutParams lp = overlayLp;
+        if (d) {
+            undockX = lp.x; undockY = lp.y;
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.x = 0; lp.y = dp(2);
+            overlayBox.setPadding(dp(10), dp(2), dp(10), dp(2));
+        } else {
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.x = undockX; lp.y = undockY;
+            overlayBox.setPadding(dp(10), dp(3), dp(4), dp(3));
+        }
+        if (wideBtn != null) wideBtn.setVisibility(d ? View.GONE : View.VISIBLE);
+        dockBtn.setVisibility(d ? View.GONE : View.VISIBLE);
+        try { wm.updateViewLayout(overlay, lp); } catch (Throwable ignored) { }
     }
 
     private void updateWideLabel() {
