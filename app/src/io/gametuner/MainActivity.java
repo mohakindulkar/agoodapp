@@ -462,10 +462,13 @@ public class MainActivity extends Activity implements Boost.Log {
                 bg(new Runnable() { public void run() { Boost.resetScale(MainActivity.this, MainActivity.this); } });
             }
         });
-        TextView diag = u.button(null, "FPS diagnostics", Ui.OUTLINED, new View.OnClickListener() {
+        TextView diag = u.button(null, "Device check", Ui.OUTLINED, new View.OnClickListener() {
             public void onClick(View v) {
-                String d = prefs.fpsDiag();
-                log(d.isEmpty() ? "No FPS problem recorded." : d);
+                android.widget.Toast.makeText(MainActivity.this, "Checking this phone…", android.widget.Toast.LENGTH_SHORT).show();
+                bg(new Runnable() { public void run() {
+                    final String r = DeviceCheck.run(MainActivity.this);
+                    ui.post(new Runnable() { public void run() { showReport(r); } });
+                } });
             }
         });
         for (TextView t : new TextView[]{restore, apply, remove, diag}) {
@@ -781,6 +784,29 @@ public class MainActivity extends Activity implements Boost.Log {
     }
 
     private void bg(Runnable r) { new Thread(r).start(); }
+
+    private void showReport(final String r) {
+        TextView tv = new TextView(this);
+        tv.setText(r);
+        tv.setTextIsSelectable(true);
+        tv.setTextSize(11.5f);
+        tv.setTypeface(android.graphics.Typeface.MONOSPACE);
+        tv.setPadding(u.dp(20), u.dp(12), u.dp(20), u.dp(12));
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(tv);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Device check")
+                .setView(sv)
+                .setPositiveButton("Copy", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Z-Tune check", r));
+                        android.widget.Toast.makeText(MainActivity.this, "Copied", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
 
     private void recreateSoon() {
         ui.postDelayed(new Runnable() { public void run() { recreate(); } }, 380);

@@ -229,6 +229,25 @@ final class EdgeTouch extends Thread {
         }
     }
 
+    /** Device check: touchscreen found and injection available? */
+    static String check(int w, int h) {
+        EdgeTouch e = new EdgeTouch(w, h, false);
+        String s;
+        try {
+            s = e.findDevice() ? "✓ touchscreen " + e.path + " x " + e.minX + ".." + e.maxX + " y " + e.minY + ".." + e.maxY
+                    : "✗ touchscreen not found";
+        } catch (Throwable t) { s = "✗ touchscreen: " + t; }
+        try {
+            e.setupInjector();
+            s += "\n✓ touch injection";
+        } catch (Throwable t) {
+            Throwable c = t;
+            while (c.getCause() != null) c = c.getCause();
+            s += "\n✗ touch injection: " + c;
+        }
+        return s;
+    }
+
     // ---------------- device discovery ----------------
 
     private boolean findDevice() throws Exception {

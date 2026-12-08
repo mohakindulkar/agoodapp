@@ -7,7 +7,7 @@ A Shizuku-powered game booster for non-rooted Android 13–15 phones (built for 
 |---|---|
 | **Render downscale** (e.g. 70%) | Android Game Mode: `cmd game mode performance` + `cmd game set --mode 2 --downscale 0.70` (same as TMPAD) |
 | **Apps & memory** | Each app is **Keep** (never closed), **Close** (closed once before playing, the default) or **Block** (closed and kept closed for the whole session: background running is blocked through appops and the app is closed again if it restarts; everything is undone when the session ends). Free RAM is measured before and after. |
-| **FPS overlay** | Game frame rate from SurfaceFlinger: `--latency` per-frame timestamps, falling back to `--timestats`. If it still shows `--`, the app saves a diagnostic report; open it from **FPS diagnostics**. |
+| **FPS overlay** | Game frame rate from SurfaceFlinger: `--latency` per-frame timestamps, falling back to `--timestats`. If it still shows `--`, the app saves a diagnostic report; open it from **Device check**. |
 | **Wide (stretched) game** | Narrower `wm size`, plus a SurfaceFlinger display projection that stretches the picture across the whole panel. Only active while the game is on screen; home, recents and other apps get the normal screen back. |
 | **Edge touch fix** | While stretched, Android still thinks the screen is letterboxed and drops touches that start in the side strips, which kills edge back-swipes and buttons at the far edges. The stretch helper reads the raw touchscreen (as `getevent` does) and re-sends those gestures at the right on-screen position. |
 | **▴ dock** | Docks the overlay at top centre as just the FPS number. Tap the number to bring the full overlay back where it was. |
@@ -15,6 +15,7 @@ A Shizuku-powered game booster for non-rooted Android 13–15 phones (built for 
 | **ZTUNE Play** icon and Quick Settings tile | One tap: boost with your saved settings, then launch the game. |
 | **Home-screen widget** | Stylized PLAY button plus a clean button (closes apps and clears caches, never the game's). |
 | **Low-ping mode** (Tweaks → Network, on by default) | During the session only. Mobile data and Wi-Fi: Data Saver (`cmd netpolicy set restrict-background true`) so other apps can't download or upload in the background (updates, backups and media clog the connection and cause ping spikes); the game is added to the unrestricted list. Wi-Fi: `force-low-latency-mode` and `force-hi-perf-mode`, background Wi-Fi scanning and the Wi-Fi / Bluetooth "scan always" settings off; if Wi-Fi drops, scanning comes back so it can reconnect. Everything goes back to how it was when the game closes. |
+| **Device check** (More → Tools) | Only when tapped: tests Shizuku, the game, overlay and usage access, screen size, Game Mode, the wide-mode internals (display token, projection), the touchscreen and touch injection, Data Saver control and the FPS meter, and shows a report to copy. Nothing is saved or sent. |
 | **Settings** | Haptic feedback (off by default), Material You colors or the fixed Material 3 Expressive palette. |
 | **UI** | Hand-built Material 3 Expressive-style design: Material You colors, springy buttons, animated switches and sliders. Overlay is just the FPS number, ⇔ (wide) and ▴ (dock). |
 

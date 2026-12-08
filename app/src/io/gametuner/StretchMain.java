@@ -25,6 +25,7 @@ public final class StretchMain {
     private static volatile boolean kick;
 
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("check")) { check(args); System.exit(0); }
         try {
             int w = Integer.parseInt(args[0]), h = Integer.parseInt(args[1]);
             boolean edge = args.length < 3 || args[2].equals("1");
@@ -97,6 +98,36 @@ public final class StretchMain {
             }
             Thread.sleep(100);
         }
+    }
+
+    /** Device check: resolves everything wide mode and the edge fix need, without changing the screen. */
+    private static void check(String[] args) {
+        int w = Integer.parseInt(args[1]), h = Integer.parseInt(args[2]);
+        try {
+            IBinder t = displayToken();
+            System.out.println((t != null ? "✓" : "✗") + " display token " + t);
+        } catch (Throwable t) { fail("display token", t); }
+        try {
+            Class<?> dmgCls = Class.forName("android.hardware.display.DisplayManagerGlobal");
+            Object dmg = dmgCls.getMethod("getInstance").invoke(null);
+            Object info = dmgCls.getMethod("getDisplayInfo", int.class).invoke(dmg, 0);
+            Class<?> ic = Class.forName("android.view.DisplayInfo");
+            System.out.println("✓ display info rot " + ic.getField("rotation").getInt(info) + " "
+                    + ic.getField("logicalWidth").getInt(info) + "x" + ic.getField("logicalHeight").getInt(info));
+        } catch (Throwable t) { fail("display info", t); }
+        try {
+            Class<?> txCls = Class.forName("android.view.SurfaceControl$Transaction");
+            txCls.getMethod("setDisplayProjection", IBinder.class, int.class, Rect.class, Rect.class);
+            txCls.newInstance();
+            System.out.println("✓ setDisplayProjection");
+        } catch (Throwable t) { fail("setDisplayProjection", t); }
+        System.out.println(EdgeTouch.check(w, h));
+    }
+
+    private static void fail(String what, Throwable t) {
+        Throwable c = t;
+        while (c.getCause() != null) c = c.getCause();
+        System.out.println("✗ " + what + ": " + c);
     }
 
     private static IBinder displayToken() throws Exception {
