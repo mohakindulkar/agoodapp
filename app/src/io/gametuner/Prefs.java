@@ -62,6 +62,10 @@ public final class Prefs {
     public boolean edgeFlip() { return p.getBoolean("edgeFlip", false); }
     public void edgeFlip(boolean v) { p.edit().putBoolean("edgeFlip", v).apply(); }
 
+    /** ZTUNE Beta: right-edge rec button while playing. Off by default. */
+    public boolean recorder() { return p.getBoolean("rec", false); }
+    public void recorder(boolean v) { p.edit().putBoolean("rec", v).apply(); }
+
     public boolean haptics() { return p.getBoolean("haptics", false); }
     public void haptics(boolean v) { p.edit().putBoolean("haptics", v).apply(); }
 

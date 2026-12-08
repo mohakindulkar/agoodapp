@@ -432,6 +432,17 @@ public class MainActivity extends Activity implements Boost.Log {
             public void onChange(boolean on) { prefs.dynamicColor(on); recreateSoon(); }
         });
 
+        LinearLayout beta = u.card(body, "ZTUNE BETA");
+        u.switchRow(beta, "Lightweight screen record",
+                "720p · 60 fps · game audio. Rec button on the right edge while playing. Saves to Movies/STAGE Z-Tune",
+                prefs.recorder(), new M3Switch.Listener() {
+            public void onChange(boolean on) {
+                prefs.recorder(on);
+                if (on && Sh.ready()) bg(new Runnable() { public void run() { Boost.selfGrant(MainActivity.this); } });
+                if (on) log("Screen recorder on. It shows from the next game session.");
+            }
+        });
+
         LinearLayout tools = u.card(body, "TOOLS");
         TextView restore = u.button(null, "Restore screen", Ui.OUTLINED, new View.OnClickListener() {
             public void onClick(View v) {

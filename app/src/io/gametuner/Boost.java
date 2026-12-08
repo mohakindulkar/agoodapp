@@ -186,7 +186,8 @@ public final class Boost {
     public static void selfGrant(Context c) {
         String me = c.getPackageName();
         Sh.run("appops set " + me + " SYSTEM_ALERT_WINDOW allow; appops set " + me
-                + " GET_USAGE_STATS allow; pm grant " + me + " android.permission.POST_NOTIFICATIONS");
+                + " GET_USAGE_STATS allow; pm grant " + me + " android.permission.POST_NOTIFICATIONS; appops set " + me
+                + " PROJECT_MEDIA allow; pm grant " + me + " android.permission.RECORD_AUDIO");
     }
 
     /** The whole pre-launch routine. Returns false if Shizuku is not usable. */
