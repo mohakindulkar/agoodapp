@@ -81,7 +81,6 @@ public class GameService extends Service {
         game = prefs.game();
         wideWanted = prefs.wide();
         showOverlay();
-        if (prefs.recorder()) showRecBubble();
         new Thread(new Runnable() { public void run() { monitor(); } }, "zt-monitor").start();
         if (prefs.fps()) new Thread(new Runnable() { public void run() { fpsLoop(); } }, "zt-fps").start();
         return START_NOT_STICKY;
@@ -241,127 +240,6 @@ public class GameService extends Service {
         wideBtn.setTextColor(wideWanted ? 0xFF7CD8FF : 0x80FFFFFF);
     }
 
-    // ---------------- ZTUNE Beta: rec bubble (right edge) ----------------
-
-    private LinearLayout rec;
-    private View recIcon;
-    private TextView recTime;
-    private GradientDrawable recBg, recIconBg;
-    private Boolean recShownAsRecording;
-    private final Runnable recTick = new Runnable() {
-        public void run() {
-            if (rec == null) return;
-            updateRec();
-            ui.postDelayed(this, 500);
-        }
-    };
-
-    private void showRecBubble() {
-        if (!Settings.canDrawOverlays(this)) return;
-        if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        rec = new LinearLayout(this);
-        rec.setOrientation(LinearLayout.HORIZONTAL);
-        rec.setGravity(Gravity.CENTER_VERTICAL);
-        recBg = new GradientDrawable();
-        recBg.setCornerRadii(new float[]{dp(18), dp(18), 0, 0, 0, 0, dp(18), dp(18)});
-        rec.setBackground(recBg);
-        rec.setPadding(dp(11), dp(9), dp(9), dp(9));
-
-        recIcon = new View(this);
-        recIconBg = new GradientDrawable();
-        recIcon.setBackground(recIconBg);
-        rec.addView(recIcon, new LinearLayout.LayoutParams(dp(14), dp(14)));
-
-        recTime = new TextView(this);
-        recTime.setTextColor(Color.WHITE);
-        recTime.setTextSize(12);
-        recTime.setTypeface(Fonts.cal(this));
-        recTime.setIncludeFontPadding(false);
-        recTime.setPadding(dp(7), 0, dp(2), 0);
-        rec.addView(recTime);
-
-        final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-
-        // tap = start / stop, drag = move up and down along the edge
-        rec.setOnTouchListener(new View.OnTouchListener() {
-            float sy; int oy; boolean moved;
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        sy = e.getRawY(); oy = lp.y; moved = false;
-                        v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start();
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        if (Math.abs(e.getRawY() - sy) > dp(8)) moved = true;
-                        if (moved) {
-                            lp.y = oy + (int) (e.getRawY() - sy);
-                            try { wm.updateViewLayout(rec, lp); } catch (Throwable ignored) { }
-                        }
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
-                        if (!moved && e.getActionMasked() == MotionEvent.ACTION_UP) recTap();
-                        return true;
-                }
-                return false;
-            }
-        });
-
-        rec.setVisibility(View.GONE);
-        wm.addView(rec, lp);
-        ui.post(recTick);
-    }
-
-    private long recTapAt;
-
-    private void recTap() {
-        long now = System.currentTimeMillis();
-        if (now - recTapAt < 1500) return;   // no double starts
-        recTapAt = now;
-        if (RecorderService.recording) {
-            RecorderService.stop(this);
-        } else {
-            startActivity(new Intent(this, RecordStartActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        }
-    }
-
-    private void updateRec() {
-        boolean r = RecorderService.recording;
-        rec.setVisibility(gameOnScreen || r ? View.VISIBLE : View.GONE);
-        if (recShownAsRecording == null || recShownAsRecording != r) {
-            recShownAsRecording = r;
-            recBg.setColor(r ? 0xE6E5393B : 0x80000000);
-            if (r) {
-                recIconBg.setShape(GradientDrawable.RECTANGLE);
-                recIconBg.setCornerRadius(dp(3));
-                recIconBg.setColor(Color.WHITE);
-                recIcon.getLayoutParams().width = dp(11);
-                recIcon.getLayoutParams().height = dp(11);
-            } else {
-                recIconBg.setShape(GradientDrawable.OVAL);
-                recIconBg.setColor(0xFFFF4D4F);
-                recIcon.getLayoutParams().width = dp(14);
-                recIcon.getLayoutParams().height = dp(14);
-            }
-            recIcon.requestLayout();
-            recTime.setVisibility(r ? View.VISIBLE : View.GONE);
-        }
-        if (r) {
-            long secs = Math.max(0, (System.currentTimeMillis() - RecorderService.startedAt) / 1000);
-            recTime.setText(secs / 60 + ":" + (secs % 60 < 10 ? "0" : "") + secs % 60);
-        }
-    }
-
     private void setOverlayVisible(final boolean v) {
         ui.post(new Runnable() {
             public void run() { if (overlay != null) overlay.setVisibility(v ? View.VISIBLE : View.GONE); }
@@ -446,8 +324,7 @@ public class GameService extends Service {
         long latestTs = 0;
         while (ev != null && ev.hasNextEvent()) {
             ev.getNextEvent(e);
-            if (e.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED && e.getTimeStamp() >= latestTs
-                    && !isPassThrough(e.getPackageName(), e.getClassName())) {
+            if (e.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED && e.getTimeStamp() >= latestTs) {
                 latestTs = e.getTimeStamp();
                 latest = e.getPackageName();
             }
@@ -457,11 +334,6 @@ public class GameService extends Service {
     }
     private long lastFgTs;
 
-    /** Our own screens (rec start step) and the system capture check don't count as leaving the game. */
-    private boolean isPassThrough(String pkg, String cls) {
-        return (pkg.equals(getPackageName()) && cls != null && cls.endsWith("RecordStartActivity")) || (RecorderService.recording || System.currentTimeMillis() - recTapAt < 4000)
-                && pkg.equals("com.android.systemui");
-    }
 
     private boolean gameAlive() {
         return !Sh.run("pidof " + Sh.q(game)).trim().isEmpty();
@@ -544,11 +416,6 @@ public class GameService extends Service {
         if (overlay != null) {
             try { wm.removeView(overlay); } catch (Throwable ignored) { }
             overlay = null;
-        }
-        if (rec != null) {
-            ui.removeCallbacks(recTick);
-            try { wm.removeView(rec); } catch (Throwable ignored) { }
-            rec = null;
         }
         new Thread(new Runnable() {
             public void run() {

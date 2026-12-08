@@ -62,10 +62,6 @@ public final class Prefs {
     public boolean edgeFlip() { return p.getBoolean("edgeFlip", false); }
     public void edgeFlip(boolean v) { p.edit().putBoolean("edgeFlip", v).apply(); }
 
-    /** ZTUNE Beta: right-edge rec button while playing. Off by default. */
-    public boolean recorder() { return p.getBoolean("rec", false); }
-    public void recorder(boolean v) { p.edit().putBoolean("rec", v).apply(); }
-
     /** Overlay docked at top centre (FPS only). */
     public boolean docked() { return p.getBoolean("dock", false); }
     public void docked(boolean v) { p.edit().putBoolean("dock", v).apply(); }

@@ -187,17 +187,23 @@ public final class Boost {
         String me = c.getPackageName();
         Sh.run("appops set " + me + " SYSTEM_ALERT_WINDOW allow; appops set " + me
                 + " GET_USAGE_STATS allow; pm grant " + me + " android.permission.POST_NOTIFICATIONS; appops set " + me
-                + " PROJECT_MEDIA allow; pm grant " + me + " android.permission.RECORD_AUDIO");
-        if (new Prefs(c).recorder()) allowMirror60();
+                + " PROJECT_MEDIA default");
+        undoMirror60();
     }
 
-    /** Lets the recorder ask for a 60 Hz mirror (one hidden call). Takes effect when the app restarts. */
-    static void allowMirror60() {
+    /** Older builds added a hidden-API exemption for the (removed) recorder; take it back out. */
+    static void undoMirror60() {
         String sig = "Landroid/media/projection/MediaProjection;->createVirtualDisplay";
         String cur = Sh.run("settings get global hidden_api_blacklist_exemptions").trim();
-        if (cur.contains(sig)) return;
-        String v = (cur.isEmpty() || cur.equals("null")) ? sig : cur + ":" + sig;
-        Sh.run("settings put global hidden_api_blacklist_exemptions " + Sh.q(v));
+        if (!cur.contains(sig)) return;
+        StringBuilder keep = new StringBuilder();
+        for (String part : cur.split(":")) {
+            if (part.isEmpty() || part.equals(sig)) continue;
+            if (keep.length() > 0) keep.append(':');
+            keep.append(part);
+        }
+        Sh.run(keep.length() == 0 ? "settings delete global hidden_api_blacklist_exemptions"
+                : "settings put global hidden_api_blacklist_exemptions " + Sh.q(keep.toString()));
     }
 
     /** The whole pre-launch routine. Returns false if Shizuku is not usable. */
