@@ -272,6 +272,82 @@ final class Ui {
         return t;
     }
 
+    /**
+     * Expressive toggle tile: big rounded tile that morphs shape (round -> squarer) and fills
+     * with the accent color when on.
+     */
+    View toggleTile(String icon, String title, boolean on, final M3Switch.Listener l) {
+        final LinearLayout t = column();
+        t.setPadding(dp(16), dp(14), dp(16), dp(14));
+        final GradientDrawable g = new GradientDrawable();
+        t.setBackground(g);
+        final TextView ic = text(icon, 22, onSurface, false);
+        ic.setTypeface(Typeface.DEFAULT_BOLD);
+        final TextView ti = text(title, 15, onSurface, false);
+        ti.setPadding(0, dp(10), 0, 0);
+        final TextView st = text("", 12, onSurfaceVariant, false);
+        t.addView(ic);
+        t.addView(ti);
+        t.addView(st);
+        final boolean[] state = {on};
+        final Runnable paint = new Runnable() {
+            public void run() {
+                boolean o = state[0];
+                ic.setTextColor(o ? onPrimaryContainer : onSurfaceVariant);
+                ti.setTextColor(o ? onPrimaryContainer : onSurface);
+                st.setTextColor(o ? alpha(onPrimaryContainer, 0.8f) : onSurfaceVariant);
+                st.setText(o ? "On" : "Off");
+            }
+        };
+        g.setColor(on ? primaryContainer : surfaceContainerHigh);
+        g.setCornerRadius(dp(on ? 16 : 28));
+        paint.run();
+        t.setClickable(true);
+        press(t);
+        t.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                state[0] = !state[0];
+                final boolean o = state[0];
+                buzz(v, HapticFeedbackConstants.CLOCK_TICK);
+                ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+                a.setDuration(420);
+                a.setInterpolator(SPRING);
+                final int from = o ? surfaceContainerHigh : primaryContainer, to = o ? primaryContainer : surfaceContainerHigh;
+                final float r0 = dp(o ? 28 : 16), r1 = dp(o ? 16 : 28);
+                a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                    public void onAnimationUpdate(ValueAnimator va) {
+                        float f = (Float) va.getAnimatedValue();
+                        g.setColor(blend(from, to, Math.max(0f, Math.min(1f, f))));
+                        g.setCornerRadius(r0 + (r1 - r0) * f);
+                    }
+                });
+                a.start();
+                paint.run();
+                l.onChange(o);
+            }
+        });
+        return t;
+    }
+
+    /** Lays views out in rows of {@code perRow} equal-width cells. */
+    LinearLayout grid(int perRow, float gapDp, View... cells) {
+        LinearLayout col = column();
+        LinearLayout row = null;
+        for (int i = 0; i < cells.length; i++) {
+            if (i % perRow == 0) {
+                row = row();
+                row.setGravity(Gravity.TOP);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rp.topMargin = dp(gapDp);
+                col.addView(row, rp);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % perRow > 0) lp.leftMargin = dp(gapDp);
+            row.addView(cells[i], lp);
+        }
+        return col;
+    }
+
     // ---------------- motion ----------------
 
     /** Staggered entrance: slide up + fade with the emphasized curve. */

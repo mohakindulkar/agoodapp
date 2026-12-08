@@ -1,7 +1,10 @@
 package io.gametuner;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,24 +14,45 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 import rikka.shizuku.Shizuku;
 
+/**
+ * Home: compact header + four tabs (Play / Tweaks / Clean / More) behind a floating
+ * Material 3 Expressive navigation bar, so each screen fits without much scrolling.
+ */
 public class MainActivity extends Activity implements Boost.Log {
+    private static final String[] TAB_ICONS = {"▶", "◐", "✦", "⋯"};
+    private static final String[] TAB_NAMES = {"Play", "Tweaks", "Clean", "More"};
+
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Prefs prefs;
     private Ui u;
-    private LinearLayout root;
-    private TextView status, ramStat, scaleStat, wideStat, appsSub, logView;
+
+    private FrameLayout content;
+    private final View[] pages = new View[4];
+    private final View[] indicators = new View[4];
+    private final TextView[] navIcons = new TextView[4], navLabels = new TextView[4];
+    private int tab;
+    private LinearLayout nav;
+
+    private TextView wordStage, wordZ, status, ramStat, scaleStat, wideStat, lastAction;
+    private TextView memBig, memSub, keptN, blockedN, logView;
     private GradientDrawable statusDot;
-    private final java.util.List<View> entrance = new java.util.ArrayList<View>();
-    private TextView wordStage, wordZ;
-    private android.animation.ValueAnimator breathe;
-    private boolean firstStats = true;
+    private ValueAnimator breathe;
+    private ObjectAnimator dotPulse;
+    private boolean firstStats = true, logEmpty = true;
+    private final List<View> entrance = new ArrayList<View>();
 
     private final Shizuku.OnRequestPermissionResultListener permListener =
             new Shizuku.OnRequestPermissionResultListener() {
@@ -39,6 +63,8 @@ public class MainActivity extends Activity implements Boost.Log {
                 public void onBinderReceived() { refreshStatus(); }
             };
 
+    // ======================= lifecycle =======================
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -47,7 +73,14 @@ public class MainActivity extends Activity implements Boost.Log {
         u.window(this);
         Shizuku.addRequestPermissionResultListener(permListener);
         Shizuku.addBinderReceivedListenerSticky(binderListener);
+        tab = b == null ? 0 : b.getInt("tab", 0);
         build(b == null);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", tab);
     }
 
     @Override
@@ -56,8 +89,6 @@ public class MainActivity extends Activity implements Boost.Log {
         Shizuku.removeBinderReceivedListener(binderListener);
         super.onDestroy();
     }
-
-    private android.animation.Animator dotPulse;
 
     @Override
     protected void onPause() {
@@ -73,13 +104,75 @@ public class MainActivity extends Activity implements Boost.Log {
         if (dotPulse != null && dotPulse.isPaused()) dotPulse.resume();
         refreshStatus();
         refreshStats();
-        if (appsSub != null) appsSub.setText(appsSummary());
     }
 
-    private LinearLayout card(String title) {
-        LinearLayout c = u.card(root, title);
-        later(c);
-        return c;
+    @Override
+    public void onBackPressed() {
+        if (tab != 0) select(0);
+        else super.onBackPressed();
+    }
+
+    // ======================= layout =======================
+
+    private void build(boolean coldStart) {
+        FrameLayout frame = new FrameLayout(this);
+        setContentView(frame);
+
+        LinearLayout column = u.column();
+        frame.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // ---- header: wordmark left, Shizuku chip right
+        LinearLayout head = u.row();
+        head.setPadding(u.dp(22), u.dp(26), u.dp(16), u.dp(6));
+        LinearLayout words = u.row();
+        words.setGravity(Gravity.BOTTOM);
+        wordStage = u.display("STAGE", 30, u.onSurface);
+        wordZ = u.display("Z-Tune", 22, u.primary);
+        wordZ.setPadding(u.dp(8), 0, 0, u.dp(2));
+        words.addView(wordStage);
+        words.addView(wordZ);
+        head.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(statusChip());
+        column.addView(head);
+        later(head);
+
+        content = new FrameLayout(this);
+        column.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        pages[0] = page(buildPlay());
+        pages[1] = page(buildTweaks());
+        pages[2] = page(buildClean());
+        pages[3] = page(buildMore());
+        for (int i = 0; i < 4; i++) {
+            content.addView(pages[i]);
+            pages[i].setVisibility(i == tab ? View.VISIBLE : View.GONE);
+        }
+
+        // ---- floating navigation bar
+        nav = buildNav();
+        FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(76), Gravity.BOTTOM);
+        nlp.setMargins(u.dp(16), 0, u.dp(16), u.dp(16));
+        frame.addView(nav, nlp);
+        paintNav(false);
+
+        if (coldStart) {
+            SplashView splash = new SplashView(this, u);
+            splash.setOnDone(new Runnable() { public void run() { runEntrance(); } });
+            frame.addView(splash);
+        } else {
+            runEntrance();
+        }
+    }
+
+    /** Wraps a tab's content in a scroll view (only scrolls on small screens). */
+    private View page(LinearLayout body) {
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setClipToPadding(false);
+        body.setPadding(u.dp(16), 0, u.dp(16), u.dp(108));   // room for the floating nav
+        sv.addView(body);
+        return sv;
     }
 
     private void later(View v) {
@@ -87,78 +180,52 @@ public class MainActivity extends Activity implements Boost.Log {
         entrance.add(v);
     }
 
-    /** Header decode + staggered cards. Runs after the intro, or right away on recreate. */
     private void runEntrance() {
         for (int i = 0; i < entrance.size(); i++) u.enter(entrance.get(i), i);
+        ViewGroup body = (ViewGroup) ((ScrollView) pages[tab]).getChildAt(0);
+        for (int i = 0; i < body.getChildCount(); i++) u.enter(body.getChildAt(i), i + 1);
+        nav.setTranslationY(u.dp(120));
+        nav.animate().translationY(0).setStartDelay(200).setDuration(650).setInterpolator(Ui.EMPHASIZED).start();
         Fonts.scramble(wordStage, "STAGE", 600, 80);
         Fonts.scramble(wordZ, "Z-Tune", 650, 260);
     }
 
-    private void startActivityAnimated(Class<?> cls) {
-        startActivity(new Intent(this, cls));
-        overridePendingTransition(R.anim.zt_in, R.anim.zt_out);
-    }
-
-    private void build(boolean coldStart) {
-        ScrollView sv = new ScrollView(this);
-        sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        sv.setVerticalScrollBarEnabled(false);
-        root = u.column();
-        root.setPadding(u.dp(16), u.dp(28), u.dp(16), u.dp(40));
-        sv.addView(root);
-        final android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
-        frame.addView(sv);
-        setContentView(frame);
-
-        // ---- Header (Pixeloid Sans wordmark)
-        LinearLayout head = u.column();
-        head.setPadding(u.dp(8), u.dp(8), 0, u.dp(14));
-        wordStage = u.display("STAGE", 50, u.onSurface);
-        wordZ = u.display("Z-Tune", 36, u.primary);
-        wordZ.setPadding(0, u.dp(4), 0, 0);
-        head.addView(wordStage);
-        head.addView(wordZ);
-        root.addView(head);
-        later(head);
-
+    private View statusChip() {
         LinearLayout st = u.row();
-        st.setPadding(u.dp(14), u.dp(8), u.dp(16), u.dp(8));
+        st.setPadding(u.dp(12), u.dp(8), u.dp(14), u.dp(8));
         st.setBackground(u.ripple(u.surfaceContainerHigh, 100, u.onSurface));
         View dot = new View(this);
         statusDot = u.round(u.outline, 100);
         dot.setBackground(statusDot);
-        st.addView(dot, new LinearLayout.LayoutParams(u.dp(10), u.dp(10)));
-        status = u.text("Shizuku", 13.5f, u.onSurface, true);
-        status.setPadding(u.dp(10), 0, 0, 0);
+        st.addView(dot, new LinearLayout.LayoutParams(u.dp(9), u.dp(9)));
+        status = u.text("Shizuku", 12.5f, u.onSurface, true);
+        status.setPadding(u.dp(8), 0, 0, 0);
         st.addView(status);
-        st.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { connect(); }
-        });
+        st.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { connect(); } });
         Ui.press(st);
-        android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.35f);
-        pulse.setDuration(900);
-        pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        dotPulse = pulse;
-        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stlp.leftMargin = u.dp(4);
-        root.addView(st, stlp);
-        later(st);
+        dotPulse = ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.3f);
+        dotPulse.setDuration(900);
+        dotPulse.setRepeatMode(ValueAnimator.REVERSE);
+        dotPulse.setRepeatCount(ValueAnimator.INFINITE);
+        return st;
+    }
 
-        // ---- Hero
-        LinearLayout hero = u.card(root, null);
+    // ----------------------- Play -----------------------
+
+    private LinearLayout buildPlay() {
+        LinearLayout body = u.column();
+
+        LinearLayout hero = u.card(body, null);
         hero.setBackground(u.round(u.primaryContainer, 36));
-        hero.setPadding(u.dp(22), u.dp(22), u.dp(22), u.dp(22));
-        later(hero);
+        hero.setPadding(u.dp(20), u.dp(20), u.dp(20), u.dp(18));
+        hero.setClipChildren(false);
         hero.addView(u.text("Ready to drop in", 24, u.onPrimaryContainer, true));
-        TextView sub = u.text("Clean RAM, apply your tweaks and launch the game", 13.5f, Ui.alpha(u.onPrimaryContainer, 0.8f), false);
-        sub.setPadding(0, u.dp(4), 0, u.dp(14));
-        hero.addView(sub);
 
         LinearLayout stats = u.row();
-        ramStat = stat(stats, "RAM free", "–");
-        scaleStat = stat(stats, "Render", "–");
-        wideStat = stat(stats, "Wide", "–");
+        stats.setPadding(0, u.dp(14), 0, 0);
+        ramStat = stat(stats, "RAM free");
+        scaleStat = stat(stats, "Render");
+        wideStat = stat(stats, "Wide");
         hero.addView(stats);
 
         TextView play = u.text("▶   PLAY", 20, u.onPrimary, true);
@@ -173,21 +240,19 @@ public class MainActivity extends Activity implements Boost.Log {
             }
         });
         Ui.press(play);
-        // Breathing glow behind PLAY (paused while the app isn't visible).
-        android.widget.FrameLayout playWrap = new android.widget.FrameLayout(this);
+        FrameLayout playWrap = new FrameLayout(this);
         playWrap.setClipChildren(false);
-        hero.setClipChildren(false);
         final View halo = new View(this);
         halo.setBackground(u.round(Ui.alpha(u.primary, 0.35f), 100));
-        playWrap.addView(halo, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(68)));
-        playWrap.addView(play, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(68)));
-        breathe = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        playWrap.addView(halo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(64)));
+        playWrap.addView(play, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(64)));
+        breathe = ValueAnimator.ofFloat(0f, 1f);
         breathe.setDuration(1600);
-        breathe.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        breathe.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        breathe.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-        breathe.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
-            public void onAnimationUpdate(android.animation.ValueAnimator a) {
+        breathe.setRepeatMode(ValueAnimator.REVERSE);
+        breathe.setRepeatCount(ValueAnimator.INFINITE);
+        breathe.setInterpolator(new AccelerateDecelerateInterpolator());
+        breathe.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            public void onAnimationUpdate(ValueAnimator a) {
                 float f = (Float) a.getAnimatedValue();
                 halo.setScaleX(1f + 0.035f * f);
                 halo.setScaleY(1f + 0.16f * f);
@@ -195,93 +260,163 @@ public class MainActivity extends Activity implements Boost.Log {
             }
         });
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.topMargin = u.dp(18);
+        plp.topMargin = u.dp(16);
         hero.addView(playWrap, plp);
 
-        // ---- Performance
-        LinearLayout perf = card("PERFORMANCE");
-        u.sliderRow(perf, "Render resolution", 30, 100, 5, prefs.scale(), new M3Slider.Format() {
+        lastAction = u.text("Cleans RAM, applies your tweaks, opens the game", 12.5f, Ui.alpha(u.onPrimaryContainer, 0.75f), false);
+        lastAction.setGravity(Gravity.CENTER);
+        lastAction.setPadding(0, u.dp(10), 0, 0);
+        hero.addView(lastAction);
+
+        // quick toggles
+        TextView qt = sectionLabel("QUICK TOGGLES");
+        body.addView(qt);
+        View fps = u.toggleTile("60", "FPS counter", prefs.fps(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.fps(on); }
+        });
+        View wide = u.toggleTile("⇔", "Wide screen", prefs.wide(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.wide(on); refreshStats(); }
+        });
+        View clean = u.toggleTile("✕", "Close apps", prefs.clean(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.clean(on); }
+        });
+        View edge = u.toggleTile("⇤", "Edge touch fix", prefs.edgeFix(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.edgeFix(on); }
+        });
+        body.addView(u.grid(2, 10, fps, wide, clean, edge));
+        return body;
+    }
+
+    private TextView sectionLabel(String s) {
+        TextView t = u.text(s, 12.5f, u.primary, true);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(u.dp(6), u.dp(18), 0, u.dp(10));
+        return t;
+    }
+
+    private TextView stat(LinearLayout parent, String label) {
+        LinearLayout c = u.column();
+        c.setBackground(u.round(Ui.alpha(u.onPrimaryContainer, 0.10f), 20));
+        c.setPadding(u.dp(12), u.dp(10), u.dp(12), u.dp(10));
+        TextView v = u.text("–", 18, u.onPrimaryContainer, true);
+        c.addView(v);
+        c.addView(u.text(label, 11.5f, Ui.alpha(u.onPrimaryContainer, 0.75f), false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (parent.getChildCount() > 0) lp.leftMargin = u.dp(8);
+        parent.addView(c, lp);
+        return v;
+    }
+
+    // ----------------------- Tweaks -----------------------
+
+    private LinearLayout buildTweaks() {
+        LinearLayout body = u.column();
+
+        LinearLayout render = u.card(body, "RENDER");
+        u.sliderRow(render, "Resolution", 30, 100, 5, prefs.scale(), new M3Slider.Format() {
             public String format(int v) { return v >= 100 ? "Native" : v + "%"; }
         }, new M3Slider.Listener() {
             public void onChange(int v, boolean user) { prefs.scale(v); refreshStats(); }
         });
-        u.note(perf, "Android Game Mode downscale (same as TMPAD). Applied each time the game starts.");
-        u.switchRow(perf, "FPS counter", "Small number in the corner while playing", prefs.fps(), new M3Switch.Listener() {
-            public void onChange(boolean on) { prefs.fps(on); }
-        });
+        u.note(render, "Android Game Mode downscale. Applied when the game starts.");
 
-        // ---- Wide
-        LinearLayout wide = card("WIDE SCREEN");
-        u.switchRow(wide, "Stretch the game", "Only while the game is on screen", prefs.wide(), new M3Switch.Listener() {
-            public void onChange(boolean on) { prefs.wide(on); refreshStats(); }
-        });
+        LinearLayout wide = u.card(body, "WIDE SCREEN");
         u.sliderRow(wide, "Stretch amount", 3, 25, 1, prefs.stretch(), new M3Slider.Format() {
-            public String format(int v) { return v + "%"; }
+            public String format(int v) { return "+" + v + "%"; }
         }, new M3Slider.Listener() {
             public void onChange(int v, boolean user) { prefs.stretch(v); refreshStats(); }
         });
-        u.switchRow(wide, "Edge touch fix", "Makes back swipes and buttons at the far edges work while stretched",
-                prefs.edgeFix(), new M3Switch.Listener() {
-                    public void onChange(boolean on) { prefs.edgeFix(on); }
-                });
-        u.switchRow(wide, "Flip edge touch side", "Only if edge taps land on the opposite side",
+        u.switchRow(wide, "Flip edge touch side", "Only if edge taps land on the wrong side",
                 prefs.edgeFlip(), new M3Switch.Listener() {
                     public void onChange(boolean on) { prefs.edgeFlip(on); }
                 });
-        u.note(wide, "In game the overlay has ⇔ to turn the stretch on or off and ‹ for back.");
+        u.note(wide, "Turn wide and the edge fix on or off from the Play tab. In game: ⇔ toggles the stretch, ‹ is back.");
+        return body;
+    }
 
-        // ---- Apps & memory
-        LinearLayout apps = card("APPS & MEMORY");
-        u.switchRow(apps, "Close apps before playing", "Everything except your Keep list", prefs.clean(), new M3Switch.Listener() {
-            public void onChange(boolean on) { prefs.clean(on); }
-        });
-        LinearLayout manage = u.row();
-        manage.setPadding(u.dp(16), u.dp(12), u.dp(12), u.dp(12));
-        manage.setBackground(u.ripple(u.surfaceContainerHigh, 20, u.onSurface));
+    // ----------------------- Clean -----------------------
+
+    private LinearLayout buildClean() {
+        LinearLayout body = u.column();
+
+        // memory hero
+        LinearLayout mem = u.card(body, "MEMORY");
+        LinearLayout mrow = u.row();
         LinearLayout mt = u.column();
-        mt.addView(u.text("Manage apps", 16, u.onSurface, false));
-        appsSub = u.text(appsSummary(), 12.5f, u.onSurfaceVariant, false);
-        mt.addView(appsSub);
-        manage.addView(mt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        manage.addView(u.text("›", 26, u.onSurfaceVariant, false));
-        manage.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivityAnimated(AppsActivity.class); }
-        });
-        Ui.press(manage);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        mlp.topMargin = u.dp(6);
-        apps.addView(manage, mlp);
-        u.button(apps, "Free up RAM now", Ui.TONAL, new View.OnClickListener() {
+        memBig = u.text("–", 34, u.onSurface, true);
+        memSub = u.text("free right now", 12.5f, u.onSurfaceVariant, false);
+        mt.addView(memBig);
+        mt.addView(memSub);
+        mrow.addView(mt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView free = u.button(null, "Free up", Ui.FILLED, new View.OnClickListener() {
             public void onClick(View v) {
                 if (!ensure()) return;
+                memSub.setText("closing apps…");
                 bg(new Runnable() { public void run() {
-                    Boost.cleanApps(MainActivity.this, MainActivity.this);
+                    final long[] r = Boost.cleanApps(MainActivity.this, MainActivity.this);
+                    ui.post(new Runnable() { public void run() {
+                        long d = r[1] - r[0];
+                        memSub.setText((d >= 0 ? "+" : "") + Boost.gb(d) + " freed just now");
+                    } });
                     refreshStats();
                 } });
             }
         });
+        mrow.addView(free, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, u.dp(52)));
+        mem.addView(mrow);
 
-        // ---- Storage
-        LinearLayout storage = card("STORAGE");
-        u.note(storage, "See every app's cache size and clear it. The space freed is measured.");
-        u.button(storage, "Open cache cleaner", Ui.TONAL, new View.OnClickListener() {
-            public void onClick(View v) { startActivityAnimated(CacheActivity.class); }
+        // app lists
+        LinearLayout apps = u.card(body, "APP LISTS");
+        LinearLayout counts = u.row();
+        keptN = count(counts, "kept", u.primaryContainer, u.onPrimaryContainer);
+        blockedN = count(counts, "blocked", u.tertiaryContainer, u.onTertiaryContainer);
+        apps.addView(counts);
+        u.note(apps, "Kept apps are never closed. Blocked apps stay closed while you play. All others close once.");
+        u.button(apps, "Manage apps", Ui.TONAL, new View.OnClickListener() {
+            public void onClick(View v) { open(AppsActivity.class); }
         });
 
-        // ---- Settings
-        LinearLayout set = card("SETTINGS");
-        u.switchRow(set, "Haptic feedback", "Vibrate on buttons, switches and slider steps", prefs.haptics(),
-                new M3Switch.Listener() {
-                    public void onChange(boolean on) { prefs.haptics(on); recreateSoon(); }
-                });
-        u.switchRow(set, "Material You colors", "On: colors from your wallpaper. Off: Material 3 Expressive palette",
-                prefs.dynamicColor(), new M3Switch.Listener() {
-                    public void onChange(boolean on) { prefs.dynamicColor(on); recreateSoon(); }
-                });
+        // storage
+        LinearLayout storage = u.card(body, "STORAGE");
+        LinearLayout srow = u.row();
+        TextView sl = u.text("App cache cleaner", 16, u.onSurface, false);
+        srow.addView(sl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView openCache = u.button(null, "Open", Ui.TONAL, new View.OnClickListener() {
+            public void onClick(View v) { open(CacheActivity.class); }
+        });
+        srow.addView(openCache, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, u.dp(48)));
+        storage.addView(srow);
+        return body;
+    }
 
-        // ---- Tools
-        LinearLayout tools = card("TOOLS");
-        u.button(tools, "Restore screen", Ui.OUTLINED, new View.OnClickListener() {
+    private TextView count(LinearLayout parent, String label, int bg, int fg) {
+        LinearLayout c = u.column();
+        c.setBackground(u.round(bg, 24));
+        c.setPadding(u.dp(16), u.dp(12), u.dp(16), u.dp(12));
+        TextView n = u.text("0", 28, fg, true);
+        c.addView(n);
+        c.addView(u.text(label, 12.5f, Ui.alpha(fg, 0.8f), false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (parent.getChildCount() > 0) lp.leftMargin = u.dp(10);
+        parent.addView(c, lp);
+        return n;
+    }
+
+    // ----------------------- More -----------------------
+
+    private LinearLayout buildMore() {
+        LinearLayout body = u.column();
+
+        LinearLayout set = u.card(body, "SETTINGS");
+        u.switchRow(set, "Haptic feedback", null, prefs.haptics(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.haptics(on); recreateSoon(); }
+        });
+        u.switchRow(set, "Material You colors", "Off = Expressive palette", prefs.dynamicColor(), new M3Switch.Listener() {
+            public void onChange(boolean on) { prefs.dynamicColor(on); recreateSoon(); }
+        });
+
+        LinearLayout tools = u.card(body, "TOOLS");
+        TextView restore = u.button(null, "Restore screen", Ui.OUTLINED, new View.OnClickListener() {
             public void onClick(View v) {
                 if (!ensure()) return;
                 stopService(new Intent(MainActivity.this, GameService.class));
@@ -291,99 +426,178 @@ public class MainActivity extends Activity implements Boost.Log {
                 } });
             }
         });
-        u.button(tools, "Apply downscale only", Ui.OUTLINED, new View.OnClickListener() {
+        TextView apply = u.button(null, "Apply downscale", Ui.OUTLINED, new View.OnClickListener() {
             public void onClick(View v) {
                 if (!ensure()) return;
                 bg(new Runnable() { public void run() { Boost.applyScale(MainActivity.this, MainActivity.this); } });
             }
         });
-        u.button(tools, "Remove downscale", Ui.OUTLINED, new View.OnClickListener() {
+        TextView remove = u.button(null, "Remove downscale", Ui.OUTLINED, new View.OnClickListener() {
             public void onClick(View v) {
                 if (!ensure()) return;
                 bg(new Runnable() { public void run() { Boost.resetScale(MainActivity.this, MainActivity.this); } });
             }
         });
-        u.button(tools, "FPS diagnostics", Ui.OUTLINED, new View.OnClickListener() {
+        TextView diag = u.button(null, "FPS diagnostics", Ui.OUTLINED, new View.OnClickListener() {
             public void onClick(View v) {
                 String d = prefs.fpsDiag();
                 log(d.isEmpty() ? "No FPS problem recorded." : d);
             }
         });
-        TextView pkgLbl = u.text("Game package", 13, u.onSurfaceVariant, false);
-        pkgLbl.setPadding(u.dp(4), u.dp(16), 0, u.dp(6));
-        tools.addView(pkgLbl);
+        for (TextView t : new TextView[]{restore, apply, remove, diag}) {
+            t.setTextSize(13.5f);
+            t.setPadding(u.dp(8), 0, u.dp(8), 0);
+            t.setMinHeight(u.dp(48));
+        }
+        tools.addView(u.grid(2, 8, restore, apply, remove, diag));
+
         EditText pkg = new EditText(this);
         pkg.setSingleLine(true);
         pkg.setText(prefs.game());
         pkg.setTextColor(u.onSurface);
-        pkg.setTextSize(14);
+        pkg.setTextSize(13.5f);
+        pkg.setTypeface(Fonts.cal(this));
         pkg.setBackground(u.round(u.surfaceContainerHigh, 16));
-        pkg.setPadding(u.dp(16), u.dp(14), u.dp(16), u.dp(14));
+        pkg.setPadding(u.dp(14), u.dp(12), u.dp(14), u.dp(12));
         pkg.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(Editable e) { prefs.game(e.toString()); }
         });
-        tools.addView(pkg);
+        LinearLayout prow = u.row();
+        prow.setPadding(0, u.dp(12), 0, 0);
+        prow.addView(u.text("Game", 13, u.onSurfaceVariant, false));
+        LinearLayout.LayoutParams pkl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        pkl.leftMargin = u.dp(12);
+        prow.addView(pkg, pkl);
+        tools.addView(prow);
 
-        // ---- Log
-        LinearLayout logCard = card("ACTIVITY");
-        logView = u.text("", 12, u.onSurfaceVariant, false);
-        logView.setTypeface(android.graphics.Typeface.MONOSPACE);
+        LinearLayout logCard = u.card(body, "ACTIVITY");
+        ScrollView ls = new ScrollView(this);
+        ls.setVerticalScrollBarEnabled(false);
+        logView = u.text("Nothing yet.", 12, u.onSurfaceVariant, false);
+        logView.setTypeface(Typeface.MONOSPACE);
         logView.setTextIsSelectable(true);
-        logView.setText("Nothing yet.");
-        logCard.addView(logView);
+        ls.addView(logView);
+        logCard.addView(ls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(110)));
+        return body;
+    }
 
-        if (coldStart) {
-            SplashView splash = new SplashView(this, u);
-            splash.setOnDone(new Runnable() { public void run() { runEntrance(); } });
-            frame.addView(splash);
-        } else {
-            runEntrance();
+    // ======================= navigation =======================
+
+    private LinearLayout buildNav() {
+        LinearLayout bar = u.row();
+        bar.setBackground(u.round(u.surfaceContainerHigh, 100));
+        bar.setElevation(u.dp(8));
+        bar.setPadding(u.dp(6), 0, u.dp(6), 0);
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            LinearLayout item = u.column();
+            item.setGravity(Gravity.CENTER);
+            FrameLayout iconBox = new FrameLayout(this);
+            View ind = new View(this);
+            ind.setBackground(u.round(u.secondaryContainer, 100));
+            indicators[i] = ind;
+            iconBox.addView(ind, new FrameLayout.LayoutParams(u.dp(60), u.dp(32), Gravity.CENTER));
+            TextView ic = new TextView(this);
+            ic.setText(TAB_ICONS[i]);
+            ic.setTextSize(17);
+            ic.setGravity(Gravity.CENTER);
+            ic.setIncludeFontPadding(false);
+            navIcons[i] = ic;
+            iconBox.addView(ic, new FrameLayout.LayoutParams(u.dp(60), u.dp(32), Gravity.CENTER));
+            item.addView(iconBox, new LinearLayout.LayoutParams(u.dp(60), u.dp(32)));
+            TextView label = u.text(TAB_NAMES[i], 12, u.onSurfaceVariant, false);
+            label.setPadding(0, u.dp(4), 0, 0);
+            navLabels[i] = label;
+            item.addView(label);
+            item.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { select(idx); }
+            });
+            bar.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+        return bar;
+    }
+
+    private void paintNav(boolean animate) {
+        for (int i = 0; i < 4; i++) {
+            boolean on = i == tab;
+            navIcons[i].setTextColor(on ? u.onSecondaryContainer : u.onSurfaceVariant);
+            navLabels[i].setTextColor(on ? u.onSurface : u.onSurfaceVariant);
+            View ind = indicators[i];
+            if (animate) {
+                ind.animate().cancel();
+                if (on) {
+                    ind.setScaleX(0.4f); ind.setAlpha(0f);
+                    ind.animate().scaleX(1f).alpha(1f).setDuration(420).setInterpolator(Ui.SPRING).start();
+                } else {
+                    ind.animate().scaleX(0.4f).alpha(0f).setDuration(180).start();
+                }
+            } else {
+                ind.setScaleX(on ? 1f : 0.4f);
+                ind.setAlpha(on ? 1f : 0f);
+            }
         }
     }
 
-    private TextView stat(LinearLayout parent, String label, String value) {
-        LinearLayout c = u.column();
-        c.setBackground(u.round(Ui.alpha(u.onPrimaryContainer, 0.10f), 20));
-        c.setPadding(u.dp(12), u.dp(10), u.dp(12), u.dp(10));
-        TextView v = u.text(value, 18, u.onPrimaryContainer, true);
-        c.addView(v);
-        c.addView(u.text(label, 11.5f, Ui.alpha(u.onPrimaryContainer, 0.75f), false));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (parent.getChildCount() > 0) lp.leftMargin = u.dp(8);
-        parent.addView(c, lp);
-        return v;
+    private void select(int next) {
+        if (next == tab) return;
+        u.buzz(nav, android.view.HapticFeedbackConstants.CLOCK_TICK);
+        final View out = pages[tab], in = pages[next];
+        float dir = next > tab ? 1 : -1;
+        tab = next;
+        paintNav(true);
+        out.animate().cancel();
+        out.animate().alpha(0f).translationX(-dir * u.dp(28)).setDuration(160).setInterpolator(Ui.EMPHASIZED)
+                .withEndAction(new Runnable() {
+                    public void run() { out.setVisibility(View.GONE); out.setTranslationX(0); out.setAlpha(1f); }
+                }).start();
+        in.setVisibility(View.VISIBLE);
+        in.setAlpha(0f);
+        in.setTranslationX(dir * u.dp(36));
+        in.animate().alpha(1f).translationX(0).setStartDelay(90).setDuration(420).setInterpolator(Ui.EMPHASIZED).start();
+        // cards inside cascade in slightly
+        ViewGroup body = (ViewGroup) ((ScrollView) in).getChildAt(0);
+        for (int i = 0; i < body.getChildCount(); i++) {
+            View c = body.getChildAt(i);
+            c.setTranslationY(u.dp(14));
+            c.animate().translationY(0).setStartDelay(90 + 45L * i).setDuration(460).setInterpolator(Ui.EMPHASIZED).start();
+        }
+        if (next == 2) refreshStats();
     }
 
-    private String appsSummary() {
-        int k = prefs.whitelist().size(), b = prefs.blacklist().size();
-        return k + " kept · " + b + " blocked during play · rest closed once";
+    private void open(Class<?> cls) {
+        startActivity(new Intent(this, cls));
+        overridePendingTransition(R.anim.zt_in, R.anim.zt_out);
     }
+
+    // ======================= state =======================
 
     private void refreshStats() {
         final long ramBytes = Boost.freeRam(this);
-        final String ram = Boost.gb(ramBytes);
         ui.post(new Runnable() {
             public void run() {
                 if (ramStat == null) return;
                 if (firstStats) {
                     firstStats = false;
-                    android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, ramBytes / 1073741824f);
+                    ValueAnimator a = ValueAnimator.ofFloat(0f, ramBytes / 1073741824f);
                     a.setDuration(1100);
                     a.setStartDelay(1500);
                     a.setInterpolator(Ui.EMPHASIZED);
-                    a.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
-                        public void onAnimationUpdate(android.animation.ValueAnimator va) {
-                            ramStat.setText(String.format(java.util.Locale.US, "%.1f GB", (Float) va.getAnimatedValue()));
+                    a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                        public void onAnimationUpdate(ValueAnimator va) {
+                            ramStat.setText(String.format(Locale.US, "%.1f GB", (Float) va.getAnimatedValue()));
                         }
                     });
                     a.start();
                 } else {
-                    ramStat.setText(ram);
+                    ramStat.setText(Boost.gb(ramBytes));
                 }
+                memBig.setText(Boost.gb(ramBytes));
                 scaleStat.setText(prefs.scale() >= 100 ? "Native" : prefs.scale() + "%");
                 wideStat.setText(prefs.wide() ? "+" + prefs.stretch() + "%" : "Off");
+                keptN.setText(String.valueOf(prefs.whitelist().size()));
+                blockedN.setText(String.valueOf(prefs.blacklist().size()));
             }
         });
     }
@@ -405,22 +619,21 @@ public class MainActivity extends Activity implements Boost.Log {
             public void run() {
                 if (status == null) return;
                 if (Sh.ready()) {
-                    status.setText("Shizuku connected");
+                    status.setText("Connected");
                     statusDot.setColor(0xFF7CFFA0);
-                    if (dotPulse != null) dotPulse.cancel();
+                    dotPulse.cancel();
                     bg(new Runnable() { public void run() {
                         Boost.selfGrant(MainActivity.this);
-                        // Undo blocks left over if a session ended without cleaning up.
                         if (!GameService.isRunning()) Boost.unblockApps(MainActivity.this);
                     } });
                 } else if (Sh.binderAlive()) {
-                    status.setText("Tap to connect Shizuku");
+                    status.setText("Tap to connect");
                     statusDot.setColor(0xFFFFD36E);
-                    if (dotPulse != null && !dotPulse.isStarted()) dotPulse.start();
+                    if (!dotPulse.isStarted()) dotPulse.start();
                 } else {
-                    status.setText("Shizuku not running");
+                    status.setText("Shizuku off");
                     statusDot.setColor(u.error);
-                    if (dotPulse != null && !dotPulse.isStarted()) dotPulse.start();
+                    if (!dotPulse.isStarted()) dotPulse.start();
                 }
             }
         });
@@ -428,6 +641,7 @@ public class MainActivity extends Activity implements Boost.Log {
 
     private void boostAndLaunch() {
         if (!ensure()) return;
+        lastAction.setText("Boosting…");
         bg(new Runnable() {
             public void run() {
                 if (!Boost.prepare(MainActivity.this, MainActivity.this)) return;
@@ -441,17 +655,15 @@ public class MainActivity extends Activity implements Boost.Log {
         if (i == null) { log("Game not installed: " + prefs.game()); return; }
         GameService.start(this);
         startActivity(i);
-        log("Launched.");
+        long f = Boost.lastFreed;
+        lastAction.setText(f > 0 ? "Last boost freed " + Boost.gb(f) + " RAM" : "Launched");
     }
 
     private void bg(Runnable r) { new Thread(r).start(); }
 
-    /** Rebuild the screen with the new settings once the switch animation has played. */
     private void recreateSoon() {
         ui.postDelayed(new Runnable() { public void run() { recreate(); } }, 380);
     }
-
-    private boolean logEmpty = true;
 
     @Override
     public void log(final String s) {
@@ -460,6 +672,7 @@ public class MainActivity extends Activity implements Boost.Log {
                 if (logView == null) return;
                 if (logEmpty) { logView.setText(""); logEmpty = false; }
                 logView.append(s + "\n");
+                if (lastAction != null && s.length() < 90 && tab == 0) lastAction.setText(s);
             }
         });
     }
