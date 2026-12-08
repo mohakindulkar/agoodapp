@@ -538,7 +538,7 @@ public class MainActivity extends Activity implements Boost.Log {
         sub.setPadding(0, u.dp(6), 0, u.dp(16));
         sheet.addView(sub);
 
-        sheet.addView(infoRow("In-game name", Credits.IGN.isEmpty() ? "Coming soon" : Credits.IGN));
+        if (!Credits.IGN.isEmpty()) sheet.addView(infoRow("In-game name", Credits.IGN));
         sheet.addView(infoRow("UID", Credits.UID.isEmpty() ? "Coming soon" : Credits.UID));
 
         TextView how = u.text("In CODM: Social → Add friends → search by UID → paste.", 12.5f, u.onSurfaceVariant, false);

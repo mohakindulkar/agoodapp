@@ -8,5 +8,5 @@ final class Credits {
     static final String IGN = "";
 
     /** Public CODM UID (Profile screen). Safe to share: it only lets people send friend requests. */
-    static final String UID = "";
+    static final String UID = "6995217697970061313";
 }
