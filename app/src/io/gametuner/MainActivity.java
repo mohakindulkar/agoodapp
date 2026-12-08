@@ -105,6 +105,7 @@ public class MainActivity extends Activity implements Boost.Log {
         if (dotPulse != null && dotPulse.isPaused()) dotPulse.resume();
         refreshStatus();
         refreshStats();
+        bg(new Runnable() { public void run() { ZWidget.refresh(MainActivity.this); } });
     }
 
     @Override

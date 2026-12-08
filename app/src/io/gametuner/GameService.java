@@ -392,6 +392,7 @@ public class GameService extends Service {
                 }
                 if (prefs != null && prefs.savedSize() != null) Boost.restoreSize(GameService.this, logger);
                 Boost.unblockApps(GameService.this);
+                ZWidget.refresh(GameService.this);
             }
         }).start();
         stopForeground(true);
