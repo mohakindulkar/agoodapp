@@ -21,8 +21,6 @@ import android.widget.Toast;
  * (close background apps + clear app caches, with a progress ring and the result).
  */
 public class ZWidget extends AppWidgetProvider {
-    private static final String ACTION_CLEAN = "io.gametuner.WIDGET_CLEAN";
-    private static volatile boolean cleaning;
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -32,20 +30,6 @@ public class ZWidget extends AppWidgetProvider {
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle opts) {
         draw(c, m, id, WidgetArt.IDLE, 0, null);
-    }
-
-    @Override
-    public void onReceive(final Context c, Intent intent) {
-        super.onReceive(c, intent);
-        if (!ACTION_CLEAN.equals(intent.getAction()) || cleaning) return;
-        cleaning = true;
-        final PendingResult pr = goAsync();
-        new Thread(new Runnable() {
-            public void run() {
-                try { clean(c.getApplicationContext()); }
-                finally { cleaning = false; pr.finish(); }
-            }
-        }).start();
     }
 
     /** Redraws every widget with the current free RAM (call after anything changes). */
@@ -80,15 +64,15 @@ public class ZWidget extends AppWidgetProvider {
         Intent play = new Intent(c, PlayActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         v.setOnClickPendingIntent(R.id.play, PendingIntent.getActivity(c, 1, play,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-        Intent clean = new Intent(c, ZWidget.class).setAction(ACTION_CLEAN);
-        v.setOnClickPendingIntent(R.id.clean, PendingIntent.getBroadcast(c, 2, clean,
+        Intent clean = new Intent(c, WidgetCleanService.class);
+        v.setOnClickPendingIntent(R.id.clean, PendingIntent.getForegroundService(c, 2, clean,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         m.updateAppWidget(id, v);
     }
 
     // ---------------- clean ----------------
 
-    private static void clean(final Context c) {
+    static void clean(final Context c) {
         drawAll(c, WidgetArt.WORKING, 0.05f, "…");
         // Shizuku hands us its connection right after the process starts; give it a moment.
         long until = SystemClock.uptimeMillis() + 2500;
@@ -113,8 +97,6 @@ public class ZWidget extends AppWidgetProvider {
         SystemClock.sleep(250);
         drawAll(c, WidgetArt.DONE, 1f, "+" + Boost.gb(ramFreed).replace(" GB", "G"));
         toast(c, "Freed " + Boost.gb(ramFreed) + " RAM · " + Formatter.formatShortFileSize(c, cacheFreed) + " cache");
-        SystemClock.sleep(4000);
-        drawAll(c, WidgetArt.IDLE, 0, null);
     }
 
     private static long clearCaches(Context c) {
