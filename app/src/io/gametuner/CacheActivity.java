@@ -375,7 +375,7 @@ public class CacheActivity extends Activity {
             public void run() {
                 StringBuilder cmd = new StringBuilder();
                 for (Item it : todo) {
-                    cmd.append("r=$(pm clear --cache-only ").append(Sh.q(it.pkg)).append(" 2>&1); echo \"D ")
+                    cmd.append("r=$(timeout 8 pm clear --cache-only ").append(Sh.q(it.pkg)).append(" 2>&1); echo \"D ")
                        .append(it.pkg).append(" $r\";");
                 }
                 boolean unsupported = false;
@@ -434,7 +434,7 @@ public class CacheActivity extends Activity {
         final long before = totalVisible(), freeBefore = freeBytes();
         new Thread(new Runnable() {
             public void run() {
-                Sh.run("pm trim-caches 4096G");
+                Sh.run("timeout 30 pm trim-caches 4096G", 35_000);
                 remeasure(new ArrayList<Item>(items), before, freeBefore);
             }
         }).start();

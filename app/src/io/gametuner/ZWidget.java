@@ -105,7 +105,6 @@ public class ZWidget extends AppWidgetProvider {
             PackageManager pm = c.getPackageManager();
             String game = new Prefs(c).game();
             long before = 0;
-            StringBuilder cmd = new StringBuilder();
             java.util.List<ApplicationInfo> targets = new java.util.ArrayList<ApplicationInfo>();
             for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
                 if (ai.packageName.equals(game)) continue;
@@ -113,12 +112,19 @@ public class ZWidget extends AppWidgetProvider {
                 if (cache < 1024 * 1024) continue;
                 before += cache;
                 targets.add(ai);
-                cmd.append("pm clear --cache-only ").append(Sh.q(ai.packageName)).append(" >/dev/null 2>&1;");
             }
             if (targets.isEmpty()) return 0;
-            String probe = Sh.run("pm clear --cache-only " + Sh.q(targets.get(0).packageName));
-            if (probe.contains("Success")) Sh.run(cmd.toString() + "true");
-            else Sh.run("pm trim-caches 4096G");   // older Android: system-wide trim
+            String probe = Sh.run("timeout 8 pm clear --cache-only " + Sh.q(targets.get(0).packageName), 10_000);
+            if (probe.contains("Success")) {
+                // one app at a time, each with its own time limit, so one stuck app can't hang the rest
+                int n = targets.size();
+                for (int i = 1; i < n; i++) {
+                    Sh.run("timeout 8 pm clear --cache-only " + Sh.q(targets.get(i).packageName), 10_000);
+                    if (i % 5 == 0) drawAll(c, WidgetArt.WORKING, 0.55f + 0.4f * i / n, "cache…");
+                }
+            } else {
+                Sh.run("timeout 30 pm trim-caches 4096G", 35_000);   // older Android: system-wide trim
+            }
             long after = 0;
             for (ApplicationInfo ai : targets) {
                 after += ssm.queryStatsForPackage(ai.storageUuid, ai.packageName, Process.myUserHandle()).getCacheBytes();

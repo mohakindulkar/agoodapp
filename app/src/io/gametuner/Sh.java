@@ -43,17 +43,39 @@ public final class Sh {
                 new String[]{"sh", "-c", cmd}, null, null);
     }
 
-    /** Runs cmd, returns stdout+stderr. Never throws. */
+    /** Runs cmd, returns stdout+stderr. Never throws. Gives up after 60 s. */
     public static String run(String cmd) {
+        return run(cmd, 60_000);
+    }
+
+    /** Runs cmd with a time limit; a command that hangs is killed and what it printed so far is returned. */
+    public static String run(String cmd, long timeoutMs) {
+        final StringBuilder sb = new StringBuilder();
+        Process p = null;
         try {
-            Process p = spawn(cmd + " 2>&1");
-            StringBuilder sb = new StringBuilder();
-            BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
-            String line;
-            while ((line = r.readLine()) != null) sb.append(line).append('\n');
-            p.waitFor();
-            return sb.toString().trim();
+            p = spawn(cmd + " 2>&1");
+            final Process proc = p;
+            Thread reader = new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()));
+                        String line;
+                        while ((line = r.readLine()) != null) synchronized (sb) { sb.append(line).append('\n'); }
+                    } catch (Throwable ignored) { }
+                }
+            }, "sh-read");
+            reader.setDaemon(true);
+            reader.start();
+            reader.join(timeoutMs);
+            if (reader.isAlive()) {
+                try { p.destroy(); } catch (Throwable ignored) { }
+                reader.join(1000);
+                synchronized (sb) { return (sb.toString().trim() + "\nTIMEOUT").trim(); }
+            }
+            try { p.waitFor(); } catch (Throwable ignored) { }
+            synchronized (sb) { return sb.toString().trim(); }
         } catch (Throwable t) {
+            if (p != null) try { p.destroy(); } catch (Throwable ignored) { }
             return "ERROR: " + t;
         }
     }

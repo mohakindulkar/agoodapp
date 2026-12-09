@@ -27,7 +27,22 @@ public class WidgetCleanService extends Service {
                 .build());
         if (busy) return START_NOT_STICKY;
         busy = true;
+        final Thread[] worker = new Thread[1];
+        // watchdog: whatever happens, the widget and notification never stay stuck
         new Thread(new Runnable() {
+            public void run() {
+                SystemClock.sleep(150_000);
+                if (busy && worker[0] != null && worker[0].isAlive()) {
+                    android.util.Log.w("STAGE-ZTUNE", "widget clean timed out");
+                    worker[0].interrupt();
+                    stopForeground(true);
+                    ZWidget.refresh(getApplicationContext());
+                    busy = false;
+                    stopSelf();
+                }
+            }
+        }, "zt-widget-watchdog").start();
+        worker[0] = new Thread(new Runnable() {
             public void run() {
                 try {
                     ZWidget.clean(getApplicationContext());
@@ -41,7 +56,8 @@ public class WidgetCleanService extends Service {
                     stopSelf();
                 }
             }
-        }, "zt-widget-clean").start();
+        }, "zt-widget-clean");
+        worker[0].start();
         return START_NOT_STICKY;
     }
 }
