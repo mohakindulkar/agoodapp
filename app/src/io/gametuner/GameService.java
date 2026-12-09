@@ -376,6 +376,7 @@ public class GameService extends Service {
                 gameOnScreen = show;
                 setOverlayVisible(show);
                 syncWide();
+                Boost.netScreen(this, show);
             }
             try { Thread.sleep(400); } catch (InterruptedException e) { break; }
         }
@@ -430,7 +431,11 @@ public class GameService extends Service {
         } catch (Throwable t) { wifiCb = null; }
     }
 
+    private boolean stopping;
+
     private void stopAll() {
+        if (stopping) return;
+        stopping = true;
         running = false;
         if (wifiCb != null) {
             try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(wifiCb); }
@@ -450,18 +455,36 @@ public class GameService extends Service {
                     killDaemon();
                     wideActive = false;
                 }
-                if (prefs != null && prefs.savedSize() != null) Boost.restoreSize(GameService.this, logger);
-                Boost.unblockApps(GameService.this);
-                Boost.netRestore(GameService.this);
-                ZWidget.refresh(GameService.this);
+                // Everything is put back while the service is still in the foreground, so the
+                // system can't kill the app halfway through.
+                try {
+                    if (prefs != null && prefs.savedSize() != null) Boost.restoreSize(GameService.this, logger);
+                    Boost.unblockApps(GameService.this);
+                    Boost.netRestore(GameService.this);
+                    MonsterMode.restore(GameService.this);
+                    if (prefs != null && prefs.clean() && Sh.ready()) {
+                        long[] r = Boost.cleanApps(GameService.this, logger);
+                        final long d = r[1] - r[0];
+                        ui.post(new Runnable() { public void run() {
+                            Toast.makeText(GameService.this, "Session ended · everything restored"
+                                    + (d > 0 ? " · freed " + Boost.gb(d) : ""), Toast.LENGTH_SHORT).show();
+                        } });
+                    }
+                    ZWidget.refresh(GameService.this);
+                } finally {
+                    ui.post(new Runnable() { public void run() {
+                        stopping = false;
+                        if (running) return;   // a new session started meanwhile
+                        stopForeground(true);
+                        stopSelf();
+                    } });
+                }
             }
         }).start();
-        stopForeground(true);
-        stopSelf();
     }
 
     @Override public void onDestroy() {
-        if (running) stopAll();
+        if (running && !stopping) stopAll();
         super.onDestroy();
     }
 }

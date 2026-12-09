@@ -353,6 +353,8 @@ public class MainActivity extends Activity implements Boost.Log {
                 prefs.lowPing(), new M3Switch.Listener() {
                     public void onChange(boolean on) { prefs.lowPing(on); }
                 });
+
+        buildMonster(body);
         return body;
     }
 
@@ -449,6 +451,7 @@ public class MainActivity extends Activity implements Boost.Log {
                     Boost.restoreSize(MainActivity.this, MainActivity.this);
                     Boost.unblockApps(MainActivity.this);
                     Boost.netRestore(MainActivity.this);
+                    MonsterMode.restore(MainActivity.this);
                 } });
             }
         });
@@ -689,6 +692,65 @@ public class MainActivity extends Activity implements Boost.Log {
         if (next == 2) refreshStats();
     }
 
+    // ----------------------- Monster mode (learned) -----------------------
+
+    private int monsterStep;   // 0 idle, 1 waiting for ON, 2 waiting for OFF
+    private java.util.Map<String, String> snapOff1, snapOn;
+
+    private void buildMonster(LinearLayout body) {
+        final LinearLayout card = u.card(body, "MONSTER MODE");
+        final String learned = prefs.monsterKeys();
+        if (!learned.isEmpty()) {
+            u.switchRow(card, "Turn on with PLAY", "Your phone's own performance mode, switched off again after", prefs.monster(),
+                    new M3Switch.Listener() { public void onChange(boolean on) { prefs.monster(on); } });
+            u.note(card, "Learned: " + MonsterMode.describe(learned));
+        } else {
+            u.note(card, "iQOO Monster mode (or any phone's performance mode) isn't a public setting, so Z-Tune learns it from you once: you turn it on and off, Z-Tune watches which setting changes.");
+        }
+        final TextView step = u.text("", 13.5f, u.onSurface, false);
+        step.setPadding(u.dp(4), u.dp(8), u.dp(4), u.dp(4));
+        step.setVisibility(View.GONE);
+        card.addView(step);
+        final TextView btn = u.button(card, learned.isEmpty() ? "Teach Z-Tune" : "Teach again", Ui.TONAL, null);
+        btn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!ensure()) return;
+                btn.setEnabled(false);
+                step.setVisibility(View.VISIBLE);
+                step.setText("Reading settings…");
+                bg(new Runnable() { public void run() {
+                    final java.util.Map<String, String> snap = MonsterMode.snapshot();
+                    ui.post(new Runnable() { public void run() {
+                        btn.setEnabled(true);
+                        if (monsterStep == 0) {
+                            snapOff1 = snap;
+                            monsterStep = 1;
+                            step.setText("1 / 2 · Make sure Monster mode is OFF now (it was read as off). Then open Game Space / Ultra Game Mode, turn Monster mode ON, come back and tap below.");
+                            btn.setText("I turned it ON");
+                        } else if (monsterStep == 1) {
+                            snapOn = snap;
+                            monsterStep = 2;
+                            step.setText("2 / 2 · Now turn Monster mode OFF again, come back and tap below.");
+                            btn.setText("I turned it OFF");
+                        } else {
+                            monsterStep = 0;
+                            String res = MonsterMode.learn(snapOff1, snapOn, snap);
+                            if (res.isEmpty()) {
+                                step.setText("No setting changed with Monster mode, so it's controlled somewhere Z-Tune can't reach. Nothing was saved.");
+                                btn.setText("Try again");
+                            } else {
+                                prefs.monsterKeys(res);
+                                prefs.monster(true);
+                                log("Monster mode learned: " + MonsterMode.describe(res).replace('\n', ' '));
+                                recreateSoon();
+                            }
+                        }
+                    } });
+                } });
+            }
+        });
+    }
+
     private boolean ramOpened;
 
     private void open(Class<?> cls) {
@@ -752,6 +814,7 @@ public class MainActivity extends Activity implements Boost.Log {
                         if (!GameService.isRunning()) {
                             Boost.unblockApps(MainActivity.this);
                             Boost.netRestore(MainActivity.this);
+                            MonsterMode.restore(MainActivity.this);
                         }
                     } });
                 } else if (Sh.binderAlive()) {

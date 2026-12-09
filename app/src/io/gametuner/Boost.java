@@ -253,6 +253,7 @@ public final class Boost {
         applyScale(c, log);
         if (p.wide()) applyNarrow(c, log);
         netBoost(c, log);
+        MonsterMode.on(c, log);
         return true;
     }
 
@@ -283,6 +284,15 @@ public final class Boost {
                 + (uid > 0 ? " cmd netpolicy add restrict-background-whitelist " + uid + ";" : "")
                 + " cmd netpolicy set restrict-background true");
         log.log("Low-ping on: Data Saver for other apps, Wi-Fi low-latency, background scans paused");
+    }
+
+    /** Data Saver only while the game is on screen, so messages come through when you step out. */
+    public static void netScreen(Context c, boolean onScreen) {
+        String saved = new Prefs(c).netSaved();
+        if (saved.isEmpty()) return;
+        String[] v = saved.split(",", -1);
+        if (v.length > 2 && "1".equals(v[2])) return;   // the user had Data Saver on anyway
+        Sh.run("cmd netpolicy set restrict-background " + onScreen, 10_000);
     }
 
     /** Lets Wi-Fi scan again (needed to reconnect if the connection drops mid-game). */

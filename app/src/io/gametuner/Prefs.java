@@ -70,6 +70,15 @@ public final class Prefs {
     public String netSaved() { return p.getString("netSaved", ""); }
     public void netSaved(String v) { p.edit().putString("netSaved", v).apply(); }
 
+    /** Learned performance-mode settings ("ns\tkey\ton\toff" lines) and whether to use them. */
+    public String monsterKeys() { return p.getString("monsterKeys", ""); }
+    public void monsterKeys(String v) { p.edit().putString("monsterKeys", v).apply(); }
+    public boolean monster() { return p.getBoolean("monster", true); }
+    public void monster(boolean v) { p.edit().putBoolean("monster", v).apply(); }
+    /** Values before the session changed them; empty = nothing to restore. */
+    public String monsterSaved() { return p.getString("monsterSaved", ""); }
+    public void monsterSaved(String v) { p.edit().putString("monsterSaved", v).apply(); }
+
     /** Overlay docked at top centre (FPS only). */
     public boolean docked() { return p.getBoolean("dock", false); }
     public void docked(boolean v) { p.edit().putBoolean("dock", v).apply(); }
