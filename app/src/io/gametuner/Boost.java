@@ -101,36 +101,68 @@ public final class Boost {
         return keep;
     }
 
+    /** A running app that "Free up" would close, with the memory its processes hold. */
+    public static final class RamApp {
+        public String pkg;
+        public long bytes;
+    }
+
+    /**
+     * Running user apps that are not on the Keep list, biggest first. Memory is the resident size
+     * of all the app's processes (from ps), a fair "how much this app is holding" number.
+     */
+    public static java.util.List<RamApp> ramTargets(Context c) {
+        Prefs p = new Prefs(c);
+        Set<String> keep = protectedPkgs(c);
+        keep.addAll(p.whitelist());
+        java.util.Map<String, Long> kb = new java.util.HashMap<String, Long>();
+        for (String line : Sh.run("ps -A -o RSS,NAME").split("\n")) {
+            String[] f = line.trim().split("\\s+");
+            if (f.length < 2) continue;
+            long k;
+            try { k = Long.parseLong(f[0]); } catch (NumberFormatException e) { continue; }
+            String name = f[1];
+            int colon = name.indexOf(':');
+            if (colon > 0) name = name.substring(0, colon);
+            Long cur = kb.get(name);
+            kb.put(name, (cur == null ? 0 : cur) + k);
+        }
+        java.util.List<RamApp> out = new java.util.ArrayList<RamApp>();
+        for (String line : Sh.run("pm list packages -3").split("\n")) {
+            if (!line.startsWith("package:")) continue;
+            String pkg = line.substring(8).trim();
+            Long k = kb.get(pkg);
+            if (k == null || keep.contains(pkg)) continue;
+            RamApp a = new RamApp();
+            a.pkg = pkg;
+            a.bytes = k * 1024;
+            out.add(a);
+        }
+        java.util.Collections.sort(out, new java.util.Comparator<RamApp>() {
+            public int compare(RamApp a, RamApp b) { return Long.compare(b.bytes, a.bytes); }
+        });
+        return out;
+    }
+
+    public static void stopApp(String pkg) { Sh.run("am force-stop " + Sh.q(pkg)); }
+
+    /** Lets Android drop its cached background processes too. */
+    public static void killCached() { Sh.run("am kill-all"); }
+
     /**
      * Closes every running user app that is not on the Keep list, and measures the RAM freed.
      * Returns {freeBefore, freeAfter}.
      */
     public static long[] cleanApps(Context c, Log log) {
-        Prefs p = new Prefs(c);
         long before = freeRam(c);
-        Set<String> keep = protectedPkgs(c);
-        keep.addAll(p.whitelist());
-
-        Set<String> running = new HashSet<String>();
-        for (String name : Sh.run("ps -A -o NAME").split("\n")) {
-            name = name.trim();
-            int colon = name.indexOf(':');
-            running.add(colon > 0 ? name.substring(0, colon) : name);
-        }
+        java.util.List<RamApp> apps = ramTargets(c);
         StringBuilder cmd = new StringBuilder();
-        int n = 0;
-        for (String line : Sh.run("pm list packages -3").split("\n")) {
-            if (!line.startsWith("package:")) continue;
-            String pkg = line.substring(8).trim();
-            if (keep.contains(pkg) || !running.contains(pkg)) continue;
-            cmd.append("am force-stop ").append(Sh.q(pkg)).append(";");
-            n++;
-        }
+        for (RamApp a : apps) cmd.append("am force-stop ").append(Sh.q(a.pkg)).append(";");
         cmd.append("am kill-all");
         Sh.run(cmd.toString());
         try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
         long after = freeRam(c);
-        log.log("Closed " + n + " apps. Free RAM " + gb(before) + " → " + gb(after)
+        log.log("Closed " + apps.size() + " apps. Free RAM " + gb(before) + " → " + gb(after)
                 + " (" + (after >= before ? "+" : "") + gb(after - before) + ")");
         return new long[]{before, after};
     }

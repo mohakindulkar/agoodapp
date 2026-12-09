@@ -105,6 +105,14 @@ public class MainActivity extends Activity implements Boost.Log {
         if (dotPulse != null && dotPulse.isPaused()) dotPulse.resume();
         refreshStatus();
         refreshStats();
+        if (ramOpened && memSub != null) {
+            ramOpened = false;
+            long d = Boost.lastFreed;
+            if (d != Long.MIN_VALUE) {
+                memSub.setText(d > 0 ? "+" + Boost.gb(d) + " freed just now" : "already clean");
+                log(d > 0 ? "Freed " + Boost.gb(d) + " of RAM" : "RAM was already clean");
+            }
+        }
         bg(new Runnable() { public void run() { ZWidget.refresh(MainActivity.this); } });
     }
 
@@ -365,15 +373,9 @@ public class MainActivity extends Activity implements Boost.Log {
         TextView free = u.button(null, "Free up", Ui.FILLED, new View.OnClickListener() {
             public void onClick(View v) {
                 if (!ensure()) return;
-                memSub.setText("closing apps…");
-                bg(new Runnable() { public void run() {
-                    final long[] r = Boost.cleanApps(MainActivity.this, MainActivity.this);
-                    ui.post(new Runnable() { public void run() {
-                        long d = r[1] - r[0];
-                        memSub.setText((d >= 0 ? "+" : "") + Boost.gb(d) + " freed just now");
-                    } });
-                    refreshStats();
-                } });
+                Boost.lastFreed = Long.MIN_VALUE;
+                ramOpened = true;
+                open(RamActivity.class);
             }
         });
         mrow.addView(free, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, u.dp(52)));
@@ -686,6 +688,8 @@ public class MainActivity extends Activity implements Boost.Log {
         }
         if (next == 2) refreshStats();
     }
+
+    private boolean ramOpened;
 
     private void open(Class<?> cls) {
         startActivity(new Intent(this, cls));
