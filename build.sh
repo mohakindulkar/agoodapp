@@ -18,3 +18,7 @@ zipalign -f -p 4 $OUT/unsigned.apk $OUT/aligned.apk
 apksigner sign --ks signing/debug.keystore --ks-pass pass:android --ks-key-alias gametuner \
   --out dist/STAGE-ZTUNE.apk $OUT/aligned.apk
 apksigner verify --print-certs dist/STAGE-ZTUNE.apk | head -2
+# version file the app checks for updates: "<versionCode> <versionName>"
+sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' app/AndroidManifest.xml | head -1 > $OUT/vc
+sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml | head -1 > $OUT/vn
+echo "$(cat $OUT/vc) $(cat $OUT/vn)" > dist/version.txt

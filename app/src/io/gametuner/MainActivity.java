@@ -441,6 +441,11 @@ public class MainActivity extends Activity implements Boost.Log {
         u.switchRow(set, "Material You colors", "Off = Expressive palette", prefs.dynamicColor(), new M3Switch.Listener() {
             public void onChange(boolean on) { prefs.dynamicColor(on); recreateSoon(); }
         });
+        updateBtn = u.button(set, "Checking for updates…", Ui.FILLED, null);
+        updateBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { onUpdateTap(); }
+        });
+        checkUpdate();
 
         LinearLayout tools = u.card(body, "TOOLS");
         TextView restore = u.button(null, "Restore screen", Ui.OUTLINED, new View.OnClickListener() {
@@ -749,6 +754,58 @@ public class MainActivity extends Activity implements Boost.Log {
                 } });
             }
         });
+    }
+
+    // ----------------------- updates -----------------------
+
+    private TextView updateBtn;
+    private String[] latest;      // {code, name} once checked
+    private boolean updating;
+
+    private void setUpdateBtn(String text, boolean enabled) {
+        updateBtn.setText(text);
+        updateBtn.setEnabled(enabled);
+        updateBtn.animate().alpha(enabled ? 1f : 0.42f).setDuration(200).start();
+    }
+
+    private void checkUpdate() {
+        setUpdateBtn("Checking for updates…", false);
+        bg(new Runnable() { public void run() {
+            final String[] l = Updater.latest();
+            final int cur = Updater.current(MainActivity.this);
+            ui.post(new Runnable() { public void run() {
+                latest = l;
+                if (updateBtn == null) return;
+                String me = "?";
+                try { me = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Throwable ignored) { }
+                if (l == null) setUpdateBtn("Couldn't check for updates · tap to retry", true);
+                else if (Integer.parseInt(l[0]) > cur) setUpdateBtn("Install update · v" + l[1], true);
+                else setUpdateBtn("Up to date · v" + me, false);
+            } });
+        } });
+    }
+
+    private void onUpdateTap() {
+        if (updating) return;
+        if (latest == null || Integer.parseInt(latest[0]) <= Updater.current(this)) { checkUpdate(); return; }
+        if (!ensure()) return;
+        updating = true;
+        setUpdateBtn("Downloading…", false);
+        bg(new Runnable() { public void run() {
+            final String err = Updater.install(MainActivity.this, new Updater.Progress() {
+                public void on(final int pct) {
+                    ui.post(new Runnable() { public void run() {
+                        updateBtn.setText(pct >= 100 ? "Installing… Z-Tune will reopen" : pct < 0 ? "Downloading…" : "Downloading " + pct + "%");
+                    } });
+                }
+            });
+            ui.post(new Runnable() { public void run() {
+                updating = false;
+                if (err == null) { updateBtn.setText("Installed · reopening…"); return; }
+                log(err);
+                setUpdateBtn(err + " · tap to retry", true);
+            } });
+        } });
     }
 
     private boolean ramOpened;
