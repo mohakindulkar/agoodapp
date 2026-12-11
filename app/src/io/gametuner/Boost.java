@@ -36,7 +36,10 @@ public final class Boost {
         Prefs p = new Prefs(c);
         int[] ph = physicalSize();
         if (ph == null) { log.log("Could not read the screen size"); return false; }
-        if (p.savedSize() == null) p.savedSize(overrideSize());
+        if (p.savedSize() == null) {
+            String cur = overrideSize();
+            p.savedSize(looksNarrowed(cur, ph) ? "" : cur);   // never "save" a leftover narrow size as normal
+        }
         int longSide = Math.round(ph[1] / (1f + p.stretch() / 100f));
         longSide -= longSide % 2;
         String size = ph[0] + "x" + longSide;
@@ -44,13 +47,31 @@ public final class Boost {
         return true;
     }
 
+    /** An override with the panel's full short side but a shorter long side: what wide mode leaves behind. */
+    static boolean looksNarrowed(String size, int[] ph) {
+        if (size == null || size.isEmpty() || ph == null) return false;
+        String[] f = size.split("x");
+        try {
+            int a = Integer.parseInt(f[0]), b = Integer.parseInt(f[1]);
+            return Math.min(a, b) == ph[0] && Math.max(a, b) < ph[1];
+        } catch (Throwable t) { return false; }
+    }
+
     /** Puts the screen size back to what it was before GameTuner changed it. */
     public static void restoreSize(Context c, Log log) {
         Prefs p = new Prefs(c);
+        if (!Sh.ready()) { log.log("Shizuku is off: screen size will be restored when it's back"); return; }
         String saved = p.savedSize();
         String r = (saved == null || saved.isEmpty()) ? Sh.run("wm size reset") : Sh.run("wm size " + saved);
-        p.savedSize(null);
+        if (r.startsWith("ERROR") || r.contains("TIMEOUT")) { log.log("Couldn't restore the screen size: " + r); return; }
+        p.savedSize(null);   // only forget the old size once it's really back
         log.log("Display size restored " + r);
+    }
+
+    /** Fixes a screen left narrow (e.g. Shizuku stopped mid-session). Call when no session is running. */
+    public static void healSize(Context c, Log log) {
+        if (!Sh.ready()) return;
+        if (new Prefs(c).savedSize() != null || looksNarrowed(overrideSize(), physicalSize())) restoreSize(c, log);
     }
 
     // ---------- downscale ----------

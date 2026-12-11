@@ -869,6 +869,7 @@ public class MainActivity extends Activity implements Boost.Log {
                     bg(new Runnable() { public void run() {
                         Boost.selfGrant(MainActivity.this);
                         if (!GameService.isRunning()) {
+                            Boost.healSize(MainActivity.this, MainActivity.this);
                             Boost.unblockApps(MainActivity.this);
                             Boost.netRestore(MainActivity.this);
                             MonsterMode.restore(MainActivity.this);

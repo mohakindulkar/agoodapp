@@ -252,7 +252,9 @@ public class GameService extends Service {
     /** Makes the real screen state match (wideWanted && gameOnScreen). */
     private synchronized void syncWide() {
         boolean want = running && wideWanted && gameOnScreen;
+        if (wideActive && !daemonAlive()) { stretchProc = null; stretchIn = null; if (want) wideActive = false; }
         if (want == wideActive) return;
+        if (!Sh.ready()) return;   // Shizuku is off: change nothing, retry once it's back
         if (want) {
             Boost.applyNarrow(this, logger);
             if (!ensureDaemon()) return;
@@ -265,7 +267,14 @@ public class GameService extends Service {
         }
     }
 
+    private boolean daemonAlive() {
+        if (stretchProc == null) return false;
+        try { stretchProc.exitValue(); return false; } catch (IllegalThreadStateException e) { return true; }
+        catch (Throwable t) { return false; }
+    }
+
     private boolean ensureDaemon() {
+        if (stretchProc != null && !daemonAlive()) { stretchProc = null; stretchIn = null; }
         if (stretchProc != null) return true;
         int[] ph = Boost.physicalSize();
         if (ph == null) return false;
@@ -342,7 +351,7 @@ public class GameService extends Service {
 
     private void monitor() {
         long t0 = System.currentTimeMillis();
-        long lastOnScreen = 0, lastAliveCheck = 0, lastBlockCheck = 0;
+        long lastOnScreen = 0, lastAliveCheck = 0, lastBlockCheck = 0, lastHeal = 0;
         boolean seen = false, alive = false;
         int deadChecks = 0;
         while (running) {
@@ -377,6 +386,10 @@ public class GameService extends Service {
                 setOverlayVisible(show);
                 syncWide();
                 Boost.netScreen(this, show);
+            } else if (now - lastHeal > 2000) {
+                // retries a change that failed while Shizuku was off, and restarts a stretch helper that died
+                lastHeal = now;
+                syncWide();
             }
             try { Thread.sleep(400); } catch (InterruptedException e) { break; }
         }
