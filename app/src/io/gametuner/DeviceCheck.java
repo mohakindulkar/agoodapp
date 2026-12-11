@@ -49,6 +49,18 @@ final class DeviceCheck {
         String gm = Sh.run("cmd game list-modes " + Sh.q(game) + " 2>&1").trim();
         line(sb, "Game Mode", !gm.isEmpty() && !gm.toLowerCase().contains("unknown") && !gm.contains("Exception"), cut(gm, 200));
 
+        // downscale: apply as PLAY would and show what Android reports back
+        sb.append("\nDownscale test (").append(p.scale()).append("%):\n");
+        StringBuilder dl = new StringBuilder();
+        final StringBuilder dlog = dl;
+        Boost.applyScale(c, new Boost.Log() { public void log(String s) { dlog.append("  ").append(s).append('\n'); } });
+        sb.append(dl);
+        sb.append("  configs: ").append(cut(Sh.run("cmd game list-configs " + Sh.q(game)).replace('\n', ' '), 400)).append('\n');
+        String gd = Sh.run("dumpsys game | grep -i -A6 " + Sh.q(game));
+        sb.append("  dumpsys: ").append(cut(gd.replace('\n', ' '), 500)).append('\n');
+        String cmp = Sh.run("am compat enable --no-kill DOWNSCALED " + Sh.q(game) + "; am compat reset --no-kill DOWNSCALED " + Sh.q(game));
+        sb.append("  compat: ").append(cut(cmp.replace('\n', ' '), 200)).append('\n');
+
         if (ph != null) {
             String apk = c.getApplicationInfo().sourceDir;
             String out = Sh.run("CLASSPATH=" + Sh.q(apk) + " app_process / io.gametuner.StretchMain check "

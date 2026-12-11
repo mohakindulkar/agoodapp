@@ -66,6 +66,17 @@ public final class Boost {
         // Performance mode + downscale; same API TMPAD uses.
         log.log("game mode: " + orOk(Sh.run("cmd game mode performance " + g)));
         log.log("downscale " + f + ": " + orOk(Sh.run("cmd game set --mode 2 --downscale " + f + " " + g)));
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            // Newer Android: the user-set "custom" mode is the one meant for your own scaling, so set it there
+            // too, and check the performance-mode value actually stuck; if not, use custom mode.
+            String r = Sh.run("cmd game set --mode 4 --downscale " + f + " " + g);
+            if (!r.toLowerCase().contains("error") && !r.toLowerCase().contains("invalid")) {
+                String cfg = Sh.run("cmd game list-configs " + g);
+                if (!cfg.contains(f.replaceAll("0+$", "")) || cfg.toLowerCase().contains("scaling=1.0")) {
+                    log.log("custom mode: " + orOk(Sh.run("cmd game mode custom " + g)));
+                }
+            }
+        }
     }
 
     public static void resetScale(Context c, Log log) {

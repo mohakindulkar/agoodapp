@@ -146,17 +146,46 @@ public final class StretchMain {
         return (IBinder) dc.getMethod("getPhysicalDisplayToken", long.class).invoke(null, ids[0]);
     }
 
+    /**
+     * The jars system_server runs with. libandroid_servers registers natives for every class it
+     * knows, including OEM ones (e.g. Nothing's com.android.server.am.NtResourceDetector in an
+     * extra jar), and aborts the process if one is missing, so load all of them, not just services.jar.
+     */
+    static String serverClasspath() {
+        StringBuilder cp = new StringBuilder();
+        for (String env : new String[]{"SYSTEMSERVERCLASSPATH", "STANDALONE_SYSTEMSERVER_JARS"}) {
+            String v = System.getenv(env);
+            if (v != null && !v.isEmpty()) { if (cp.length() > 0) cp.append(':'); cp.append(v); }
+        }
+        if (cp.indexOf("services.jar") < 0) {
+            // no environment: services.jar plus any OEM service jars we can see
+            cp.setLength(0);
+            cp.append("/system/framework/services.jar");
+            for (String dir : new String[]{"/system/framework", "/system_ext/framework", "/product/framework"}) {
+                String[] names = new java.io.File(dir).list();
+                if (names == null) continue;
+                for (String n : names) {
+                    if (!n.endsWith(".jar") || n.equals("services.jar")) continue;
+                    String low = n.toLowerCase();
+                    if (low.contains("service") || low.contains("server")) cp.append(':').append(dir).append('/').append(n);
+                }
+            }
+        }
+        return cp.toString();
+    }
+
     private static Class<?> loadDisplayControl() throws Exception {
         ClassLoader cl;
+        String cp = serverClasspath();
+        System.out.println("server classpath: " + cp.split(":").length + " jars");
         try {
             Class<?> f = Class.forName("com.android.internal.os.ClassLoaderFactory");
             Method m = f.getDeclaredMethod("createClassLoader", String.class, String.class,
                     String.class, ClassLoader.class, int.class, boolean.class, String.class);
-            cl = (ClassLoader) m.invoke(null, "/system/framework/services.jar", null, null,
+            cl = (ClassLoader) m.invoke(null, cp, null, null,
                     ClassLoader.getSystemClassLoader(), 0, true, null);
         } catch (Throwable t) {
-            cl = new dalvik.system.PathClassLoader("/system/framework/services.jar",
-                    ClassLoader.getSystemClassLoader());
+            cl = new dalvik.system.PathClassLoader(cp, ClassLoader.getSystemClassLoader());
         }
         Class<?> dc = cl.loadClass("com.android.server.display.DisplayControl");
         try {
