@@ -267,15 +267,25 @@ public class GameService extends Service {
         }
     }
 
+    /**
+     * The helper counts as dead only when its output stream has ended (seen by the reader thread).
+     * Asking the process for its exit value doesn't work through Shizuku: the "still running" answer
+     * arrives as a different exception and looked like "dead", which started a new helper every 2 s.
+     */
+    private volatile Process deadProc;
+    private long lastSpawn;
+
     private boolean daemonAlive() {
-        if (stretchProc == null) return false;
-        try { stretchProc.exitValue(); return false; } catch (IllegalThreadStateException e) { return true; }
-        catch (Throwable t) { return false; }
+        return stretchProc != null && deadProc != stretchProc;
     }
 
     private boolean ensureDaemon() {
         if (stretchProc != null && !daemonAlive()) { stretchProc = null; stretchIn = null; }
         if (stretchProc != null) return true;
+        long now = System.currentTimeMillis();
+        if (now - lastSpawn < 10_000) return false;   // never respawn in a loop
+        lastSpawn = now;
+        Boost.killStretchHelpers();
         int[] ph = Boost.physicalSize();
         if (ph == null) return false;
         String apk = getApplicationInfo().sourceDir;
@@ -291,6 +301,7 @@ public class GameService extends Service {
                         String l;
                         while ((l = r.readLine()) != null) Log.i(TAG, "stretch: " + l);
                     } catch (Throwable ignored) { }
+                    deadProc = p;   // output ended: the helper is gone
                 }
             }).start();
             return true;
@@ -306,11 +317,13 @@ public class GameService extends Service {
     }
 
     private synchronized void killDaemon() {
-        if (stretchProc == null) return;
-        try { stretchIn.close(); } catch (Throwable ignored) { }
-        try { stretchProc.destroy(); } catch (Throwable ignored) { }
+        if (stretchProc != null) {
+            try { stretchIn.close(); } catch (Throwable ignored) { }
+            try { stretchProc.destroy(); } catch (Throwable ignored) { }
+        }
         stretchProc = null;
         stretchIn = null;
+        Boost.killStretchHelpers();
     }
 
     // ---------------- monitor ----------------

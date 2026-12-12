@@ -68,6 +68,11 @@ public final class Boost {
         log.log("Display size restored " + r);
     }
 
+    /** Stops every stretch helper process (the [M] keeps pkill from matching its own shell). */
+    public static void killStretchHelpers() {
+        Sh.run("pkill -f 'io.gametuner.Stretch[M]ain'", 5000);
+    }
+
     /** Fixes a screen left narrow (e.g. Shizuku stopped mid-session). Call when no session is running. */
     public static void healSize(Context c, Log log) {
         if (!Sh.ready()) return;

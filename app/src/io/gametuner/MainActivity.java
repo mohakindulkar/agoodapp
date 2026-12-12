@@ -453,6 +453,7 @@ public class MainActivity extends Activity implements Boost.Log {
                 if (!ensure()) return;
                 stopService(new Intent(MainActivity.this, GameService.class));
                 bg(new Runnable() { public void run() {
+                    Boost.killStretchHelpers();
                     Boost.restoreSize(MainActivity.this, MainActivity.this);
                     Boost.unblockApps(MainActivity.this);
                     Boost.netRestore(MainActivity.this);
@@ -869,6 +870,7 @@ public class MainActivity extends Activity implements Boost.Log {
                     bg(new Runnable() { public void run() {
                         Boost.selfGrant(MainActivity.this);
                         if (!GameService.isRunning()) {
+                            Boost.killStretchHelpers();
                             Boost.healSize(MainActivity.this, MainActivity.this);
                             Boost.unblockApps(MainActivity.this);
                             Boost.netRestore(MainActivity.this);
