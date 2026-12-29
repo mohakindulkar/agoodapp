@@ -79,6 +79,10 @@ public final class Prefs {
     public String monsterSaved() { return p.getString("monsterSaved", ""); }
     public void monsterSaved(String v) { p.edit().putString("monsterSaved", v).apply(); }
 
+    /** pm trim-caches on this phone: -1 not tried yet, 0 doesn't work (hangs / frees nothing), 1 works. */
+    public int trimState() { return p.getInt("trimState", -1); }
+    public void trimState(int v) { p.edit().putInt("trimState", v).apply(); }
+
     /** Overlay docked at top centre (FPS only). */
     public boolean docked() { return p.getBoolean("dock", false); }
     public void docked(boolean v) { p.edit().putBoolean("dock", v).apply(); }

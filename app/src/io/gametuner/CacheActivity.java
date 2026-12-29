@@ -39,8 +39,8 @@ import java.util.Map;
 
 /**
  * Real cache cleaner. Sizes come from StorageStatsManager (same numbers as Settings > Apps).
- * Clears per app with "pm clear --cache-only", or everything with the system's own
- * "pm trim-caches", then measures again and shows what was actually freed.
+ * Clears with Android's own "pm trim-caches" (via CacheTrim), measures again and shows what was
+ * really freed. Tapping an app opens its Settings page to clear it by hand.
  */
 public class CacheActivity extends Activity {
     private static final long MIN = 64 * 1024;
@@ -102,8 +102,8 @@ public class CacheActivity extends Activity {
         root.addView(card);
 
         // ---- actions: one primary, two secondary (all the same height, nothing clipped)
-        clearBtn = u.button(null, "Clear selected", Ui.FILLED, new View.OnClickListener() {
-            public void onClick(View v) { clearSelected(); }
+        clearBtn = u.button(null, "Clear all caches", Ui.FILLED, new View.OnClickListener() {
+            public void onClick(View v) { confirmTrim(); }
         });
         LinearLayout.LayoutParams cbl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, u.dp(56));
         cbl.topMargin = u.dp(14);
@@ -116,6 +116,7 @@ public class CacheActivity extends Activity {
             public void onClick(View v) { confirmTrim(); }
         });
         for (TextView t : new TextView[]{rescanBtn, allBtn}) t.setMinHeight(u.dp(48));
+        allBtn.setVisibility(View.GONE);   // the main button already clears all apps
         LinearLayout two = u.grid(2, 10, rescanBtn, allBtn);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.topMargin = u.dp(10);
@@ -132,15 +133,9 @@ public class CacheActivity extends Activity {
             }
         });
         paintSysChip();
-        chip(chips, "Select all", new View.OnClickListener() {
-            public void onClick(View v) { selectAll(true); }
-        });
-        chip(chips, "None", new View.OnClickListener() {
-            public void onClick(View v) { selectAll(false); }
-        });
         root.addView(chips);
 
-        TextView info = u.text("Never deletes logins or app data. The game is unticked by default.", 12, u.onSurfaceVariant, false);
+        TextView info = u.text("Uses Android's own cache trim for all apps. Never deletes logins or app data. Tap an app to open its settings.", 12, u.onSurfaceVariant, false);
         info.setPadding(u.dp(6), 0, 0, u.dp(6));
         root.addView(info);
 
@@ -300,16 +295,13 @@ public class CacheActivity extends Activity {
         it.size = u.text(fmt(it.cache), 14, u.primary, true);
         it.size.setPadding(0, 0, u.dp(12), 0);
         row.addView(it.size);
-        it.dot = new CheckDot(this, u);
-        it.dot.set(it.checked, false);
-        row.addView(it.dot, new LinearLayout.LayoutParams(u.dp(26), u.dp(26)));
         row.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (busy) return;
-                it.checked = !it.checked;
-                it.dot.set(it.checked, true);
-                u.buzz(v, android.view.HapticFeedbackConstants.CLOCK_TICK);
-                updateSummary(true);
+                // the phone's own app page, where "Clear cache" always works
+                try {
+                    startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:" + it.pkg)));
+                } catch (Throwable ignored) { }
             }
         });
         LinearLayout wrap = u.column();
@@ -342,11 +334,17 @@ public class CacheActivity extends Activity {
         }
         big.setText(fmt(total));
         caption.setText("cache in " + apps + " apps · " + fmt(freeBytes()) + " free");
-        if (animate && lastSel >= 0) countBytes(selectedLine, lastSel, sel, "Selected ", 350);
-        else selectedLine.setText("Selected " + fmt(sel));
-        lastSel = sel;
-        clearBtn.setText(sel > 0 ? "Clear selected · " + fmt(sel) : "Clear selected");
-        ring.value(total > 0 ? sel / (float) total : 0f);
+        paintClearBtn();
+        ring.value(total > 0 ? 1f : 0f);
+    }
+
+    /** Automatic clearing only while it's known (or not yet known) to work; otherwise apps are cleared from Settings. */
+    private void paintClearBtn() {
+        boolean ok = CacheTrim.supported(this);
+        selectedLine.setText(ok ? "Biggest caches first" : "Tap an app below to clear it in Settings");
+        clearBtn.setText(ok ? "Clear all caches" : "Auto clear doesn't work on this phone");
+        clearBtn.setEnabled(ok && !busy);
+        clearBtn.setAlpha(ok ? 1f : 0.45f);
     }
 
     private void countBytes(final TextView tv, long from, long to, final String prefix, long ms) {
@@ -360,59 +358,6 @@ public class CacheActivity extends Activity {
     }
 
     // ======================= clear =======================
-
-    private void clearSelected() {
-        if (busy) return;
-        if (!Sh.ready()) { caption.setText("Shizuku is not connected"); return; }
-        final List<Item> todo = new ArrayList<Item>();
-        for (Item it : items) if (visible(it) && it.checked) todo.add(it);
-        if (todo.isEmpty()) { caption.setText("Nothing selected"); return; }
-        setBusy(true);
-        ring.progress(0f);
-        final long before = totalVisible(), freeBefore = freeBytes();
-        caption.setText("Clearing 0 of " + todo.size());
-        new Thread(new Runnable() {
-            public void run() {
-                StringBuilder cmd = new StringBuilder();
-                for (Item it : todo) {
-                    cmd.append("r=$(timeout 8 pm clear --cache-only ").append(Sh.q(it.pkg)).append(" 2>&1); echo \"D ")
-                       .append(it.pkg).append(" $r\";");
-                }
-                boolean unsupported = false;
-                try {
-                    java.lang.Process p = Sh.spawn(cmd.toString());
-                    BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
-                    String line;
-                    int done = 0;
-                    while ((line = r.readLine()) != null) {
-                        if (!line.startsWith("D ")) continue;
-                        done++;
-                        if (done == 1 && !line.contains("Success")) { unsupported = true; p.destroy(); break; }
-                        String pkg = line.substring(2).split(" ")[0];
-                        final Item it = find(pkg);
-                        final int d = done;
-                        ui.post(new Runnable() { public void run() {
-                            ring.progress(d / (float) todo.size());
-                            caption.setText("Clearing " + d + " of " + todo.size());
-                            if (it != null && it.size != null) countBytes(it.size, it.cache, 0, "", 420);
-                        } });
-                    }
-                    p.waitFor();
-                } catch (Throwable t) {
-                    unsupported = true;
-                }
-                if (unsupported) {
-                    ui.post(new Runnable() { public void run() {
-                        setBusy(false);
-                        updateSummary(false);
-                        caption.setText("This phone can't clear one app at a time. Use 'Clear all apps'.");
-                    } });
-                    return;
-                }
-                remeasure(todo, before, freeBefore);
-            }
-        }).start();
-    }
 
     private void confirmTrim() {
         if (busy) return;
@@ -428,20 +373,29 @@ public class CacheActivity extends Activity {
     }
 
     private void trimAll() {
+        if (busy) return;   // double taps
         setBusy(true);
         ring.spin();
-        caption.setText("Asking Android to trim all caches…");
+        caption.setText("Asking Android to trim all caches (up to 30 s)…");
         final long before = totalVisible(), freeBefore = freeBytes();
         new Thread(new Runnable() {
             public void run() {
-                Sh.run("timeout 30 pm trim-caches 4096G", 35_000);
-                remeasure(new ArrayList<Item>(items), before, freeBefore);
+                final long r = CacheTrim.trim(CacheActivity.this);
+                if (r == CacheTrim.BUSY) {
+                    ui.post(new Runnable() { public void run() {
+                        setBusy(false);
+                        ring.rest(false);
+                        caption.setText("A cache clear is already running (widget?). Try again in a moment.");
+                    } });
+                    return;
+                }
+                remeasure(new ArrayList<Item>(items), before, freeBefore, r);
             }
         }).start();
     }
 
     /** Measures again, then animates rows down and removes the ones that are now empty. */
-    private void remeasure(final List<Item> which, final long before, final long freeBefore) {
+    private void remeasure(final List<Item> which, final long before, final long freeBefore, final long trimmed) {
         StorageStatsManager ssm = (StorageStatsManager) getSystemService(STORAGE_STATS_SERVICE);
         PackageManager pm = getPackageManager();
         final Map<Item, Long> after = new HashMap<Item, Long>();
@@ -466,15 +420,15 @@ public class CacheActivity extends Activity {
                 }
                 long now = totalVisible();
                 countBytes(big, before, now, "", 900);
-                long freed = Math.max(0, before - now), gained = freeBytes() - freeBefore;
+                long gained = freeBytes() - freeBefore;
                 ring.value(1f);
-                caption.setText("Freed " + fmt(freed) + " · storage " + (gained >= 0 ? "+" : "−") + fmt(Math.abs(gained)));
+                // trimmed = cache really freed across all apps, measured before/after by CacheTrim
+                if (trimmed > 0) caption.setText("Freed " + fmt(trimmed) + " of cache · storage "
+                        + (gained >= 0 ? "+" : "−") + fmt(Math.abs(gained)));
+                else if (CacheTrim.supported(CacheActivity.this)) caption.setText("Nothing was cleared");
+                else caption.setText("Android's cache trim doesn't work on this phone. Tap an app to clear it in Settings.");
                 setBusy(false);
-                lastSel = -1;
-                long sel = 0;
-                for (Item it : items) if (visible(it) && it.checked) sel += it.cache;
-                selectedLine.setText("Selected " + fmt(sel));
-                clearBtn.setText(sel > 0 ? "Clear selected · " + fmt(sel) : "Clear selected");
+                paintClearBtn();
             }
         });
     }

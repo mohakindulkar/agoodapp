@@ -96,43 +96,16 @@ public class ZWidget extends AppWidgetProvider {
         drawAll(c, WidgetArt.WORKING, 1f, "done");
         SystemClock.sleep(250);
         drawAll(c, WidgetArt.DONE, 1f, "+" + Boost.gb(ramFreed).replace(" GB", "G"));
-        toast(c, "Freed " + Boost.gb(ramFreed) + " RAM · " + Formatter.formatShortFileSize(c, cacheFreed) + " cache");
+        String cachePart = cacheFreed > 0 ? " · " + Formatter.formatShortFileSize(c, cacheFreed) + " cache"
+                : CacheTrim.supported(c) ? " · no cache freed" : " · cache: clear apps one by one in Cache cleaner";
+        toast(c, "Freed " + Boost.gb(ramFreed) + " RAM" + cachePart);
     }
 
+    /** Android's own cache trim (all apps); 0 if it doesn't work on this phone or nothing was freed. */
     private static long clearCaches(Context c) {
-        try {
-            StorageStatsManager ssm = (StorageStatsManager) c.getSystemService(Context.STORAGE_STATS_SERVICE);
-            PackageManager pm = c.getPackageManager();
-            String game = new Prefs(c).game();
-            long before = 0;
-            java.util.List<ApplicationInfo> targets = new java.util.ArrayList<ApplicationInfo>();
-            for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
-                if (ai.packageName.equals(game)) continue;
-                long cache = ssm.queryStatsForPackage(ai.storageUuid, ai.packageName, Process.myUserHandle()).getCacheBytes();
-                if (cache < 1024 * 1024) continue;
-                before += cache;
-                targets.add(ai);
-            }
-            if (targets.isEmpty()) return 0;
-            String probe = Sh.run("timeout 8 pm clear --cache-only " + Sh.q(targets.get(0).packageName), 10_000);
-            if (probe.contains("Success")) {
-                // one app at a time, each with its own time limit, so one stuck app can't hang the rest
-                int n = targets.size();
-                for (int i = 1; i < n; i++) {
-                    Sh.run("timeout 8 pm clear --cache-only " + Sh.q(targets.get(i).packageName), 10_000);
-                    if (i % 5 == 0) drawAll(c, WidgetArt.WORKING, 0.55f + 0.4f * i / n, "cache…");
-                }
-            } else {
-                Sh.run("timeout 30 pm trim-caches 4096G", 35_000);   // older Android: system-wide trim
-            }
-            long after = 0;
-            for (ApplicationInfo ai : targets) {
-                after += ssm.queryStatsForPackage(ai.storageUuid, ai.packageName, Process.myUserHandle()).getCacheBytes();
-            }
-            return Math.max(0, before - after);
-        } catch (Throwable t) {
-            return 0;
-        }
+        if (!CacheTrim.supported(c)) return 0;
+        long r = CacheTrim.trim(c);
+        return r > 0 ? r : 0;
     }
 
     private static void toast(final Context c, final String s) {

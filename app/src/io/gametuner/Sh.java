@@ -72,7 +72,8 @@ public final class Sh {
                 reader.join(1000);
                 synchronized (sb) { return (sb.toString().trim() + "\nTIMEOUT").trim(); }
             }
-            try { p.waitFor(); } catch (Throwable ignored) { }
+            // output ended: don't waitFor() (a remote process can stay "alive" forever), just release it
+            try { p.destroy(); } catch (Throwable ignored) { }
             synchronized (sb) { return sb.toString().trim(); }
         } catch (Throwable t) {
             if (p != null) try { p.destroy(); } catch (Throwable ignored) { }
