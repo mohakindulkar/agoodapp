@@ -81,7 +81,7 @@ public final class StretchMain {
             StretchMain.rot = rot; StretchMain.lw = lw; StretchMain.lh = lh;
             String key = rot + ":" + lw + "x" + lh;
             long now = System.currentTimeMillis();
-            if (!enabled) { last = ""; Thread.sleep(100); continue; }
+            if (!enabled) { last = ""; Thread.sleep(300); continue; }
             if (!key.equals(last) || kick) { last = key; changedAt = now; kick = false; }
             long since = now - changedAt;
             // Apply right away, again shortly after (system may re-apply its own after a
@@ -96,7 +96,7 @@ public final class StretchMain {
                 if (since < 300) System.out.println("stretch " + key + " -> " + pw + "x" + ph);
                 lastApply = now;
             }
-            Thread.sleep(100);
+            Thread.sleep(since < 1500 ? 100 : 250);   // quick right after a change, light otherwise
         }
     }
 

@@ -40,9 +40,8 @@ final class Ui {
 
     Ui(Context c) {
         this.c = c;
-        Prefs prefs = new Prefs(c);
-        haptics = prefs.haptics();
-        if (Build.VERSION.SDK_INT >= 31 && prefs.dynamicColor()) {
+        haptics = false;
+        if (Build.VERSION.SDK_INT >= 31) {
             primary = col(android.R.color.system_accent1_200);
             onPrimary = col(android.R.color.system_accent1_800);
             primaryContainer = col(android.R.color.system_accent1_700);
@@ -115,19 +114,7 @@ final class Ui {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        t.setTypeface(Fonts.cal(c));   // Cal Sans everywhere (it is a single, already-heavy weight)
-        if (!bold) t.setLetterSpacing(0.01f);
-        return t;
-    }
-
-    /** Pixeloid Sans wordmark text. */
-    TextView display(String s, float sp, int color) {
-        TextView t = new TextView(c);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        t.setTypeface(Fonts.pixel(c));
-        t.setIncludeFontPadding(false);
+        if (bold) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);   // system font: nothing extra to load
         return t;
     }
 
@@ -222,111 +209,6 @@ final class Ui {
         return b;
     }
 
-    /** A row with title, subtitle and an M3 switch; tapping anywhere toggles. */
-    M3Switch switchRow(ViewGroup parent, String title, String sub, boolean on, M3Switch.Listener l) {
-        LinearLayout r = row();
-        r.setPadding(0, dp(8), 0, dp(8));
-        LinearLayout texts = column();
-        texts.addView(text(title, 16, onSurface, false));
-        if (sub != null) texts.addView(text(sub, 12.5f, onSurfaceVariant, false));
-        r.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        final M3Switch sw = new M3Switch(c, this);
-        sw.setChecked(on, false);
-        sw.setListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(56), dp(36));
-        lp.leftMargin = dp(12);
-        r.addView(sw, lp);
-        r.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { sw.toggle(); }
-        });
-        parent.addView(r);
-        return sw;
-    }
-
-    /** Title + value label + expressive slider. */
-    M3Slider sliderRow(ViewGroup parent, String title, int min, int max, int step, int value,
-                       final M3Slider.Format fmt, final M3Slider.Listener l) {
-        LinearLayout head = row();
-        head.setPadding(0, dp(10), 0, 0);
-        head.addView(text(title, 16, onSurface, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        final TextView val = text(fmt.format(value), 16, primary, true);
-        head.addView(val);
-        parent.addView(head);
-        M3Slider s = new M3Slider(c, this, min, max, step, value);
-        s.setListener(new M3Slider.Listener() {
-            public void onChange(int v, boolean fromUser) {
-                val.setText(fmt.format(v));
-                if (l != null) l.onChange(v, fromUser);
-            }
-        });
-        parent.addView(s, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
-        return s;
-    }
-
-    /** Small rounded label chip. */
-    TextView chip(String s, int bg, int fg) {
-        TextView t = text(s, 12.5f, fg, true);
-        t.setBackground(round(bg, 100));
-        t.setPadding(dp(12), dp(6), dp(12), dp(6));
-        return t;
-    }
-
-    /**
-     * Expressive toggle tile: big rounded tile that morphs shape (round -> squarer) and fills
-     * with the accent color when on.
-     */
-    View toggleTile(int icon, String title, boolean on, final M3Switch.Listener l) {
-        final LinearLayout t = column();
-        t.setPadding(dp(16), dp(14), dp(16), dp(14));
-        final GradientDrawable g = new GradientDrawable();
-        t.setBackground(g);
-        final IconView ic = new IconView(c, icon, onSurface);
-        final TextView ti = text(title, 15, onSurface, false);
-        ti.setPadding(0, dp(10), 0, 0);
-        final TextView st = text("", 12, onSurfaceVariant, false);
-        t.addView(ic, new LinearLayout.LayoutParams(dp(30), dp(30)));
-        t.addView(ti);
-        t.addView(st);
-        final boolean[] state = {on};
-        final Runnable paint = new Runnable() {
-            public void run() {
-                boolean o = state[0];
-                ic.setColor(o ? onPrimaryContainer : onSurfaceVariant);
-                ti.setTextColor(o ? onPrimaryContainer : onSurface);
-                st.setTextColor(o ? alpha(onPrimaryContainer, 0.8f) : onSurfaceVariant);
-                st.setText(o ? "On" : "Off");
-            }
-        };
-        g.setColor(on ? primaryContainer : surfaceContainerHigh);
-        g.setCornerRadius(dp(on ? 16 : 28));
-        paint.run();
-        t.setClickable(true);
-        press(t);
-        t.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                state[0] = !state[0];
-                final boolean o = state[0];
-                buzz(v, HapticFeedbackConstants.CLOCK_TICK);
-                ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
-                a.setDuration(420);
-                a.setInterpolator(SPRING);
-                final int from = o ? surfaceContainerHigh : primaryContainer, to = o ? primaryContainer : surfaceContainerHigh;
-                final float r0 = dp(o ? 28 : 16), r1 = dp(o ? 16 : 28);
-                a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                    public void onAnimationUpdate(ValueAnimator va) {
-                        float f = (Float) va.getAnimatedValue();
-                        g.setColor(blend(from, to, Math.max(0f, Math.min(1f, f))));
-                        g.setCornerRadius(r0 + (r1 - r0) * f);
-                    }
-                });
-                a.start();
-                paint.run();
-                l.onChange(o);
-            }
-        });
-        return t;
-    }
-
     /** Lays views out in rows of {@code perRow} equal-width cells. */
     LinearLayout grid(int perRow, float gapDp, View... cells) {
         LinearLayout col = column();
@@ -358,15 +240,4 @@ final class Ui {
                 .setInterpolator(EMPHASIZED).start();
     }
 
-    /** Hides a view until enter() is called later. */
-    static void hide(View v) { v.setAlpha(0f); }
-
-    static void animateColor(final View v, final GradientDrawable g, int from, int to, long ms) {
-        ValueAnimator a = ValueAnimator.ofArgb(from, to);
-        a.setDuration(ms);
-        a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            public void onAnimationUpdate(ValueAnimator va) { g.setColor((Integer) va.getAnimatedValue()); v.invalidate(); }
-        });
-        a.start();
-    }
 }

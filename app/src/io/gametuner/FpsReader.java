@@ -40,7 +40,7 @@ final class FpsReader {
 
     private List<String> candidates() {
         List<String> out = new ArrayList<String>();
-        for (String l : Sh.run("dumpsys SurfaceFlinger --list").split("\n")) {
+        for (String l : Sh.FPS.run("dumpsys SurfaceFlinger --list", 5000).split("\n")) {
             l = l.trim();
             if (l.contains(pkg)) out.add(l);
         }
@@ -61,41 +61,59 @@ final class FpsReader {
     private int latency() {
         if (layer == null) {
             for (String c : candidates()) {
-                long[] r = parseLatency(Sh.run("dumpsys SurfaceFlinger --latency " + Sh.q(c)));
+                long[] r = parseLatency(Sh.FPS.run("dumpsys SurfaceFlinger --latency " + Sh.q(c), 5000));
                 if (r != null) { layer = c; lastTs = r[1]; return (int) r[0]; }
             }
             return -1;
         }
-        long[] r = parseLatency(Sh.run("dumpsys SurfaceFlinger --latency " + Sh.q(layer)));
+        long[] r = parseLatency(Sh.FPS.run("dumpsys SurfaceFlinger --latency " + Sh.q(layer), 5000));
         if (r == null) { layer = null; return -1; }
         int fps = r[1] == lastTs ? 0 : (int) r[0];   // no new frames = 0 fps
         lastTs = r[1];
         return fps;
     }
 
-    /** {framesInLastSecond, lastTimestamp} or null if the dump has no frame data. */
-    static long[] parseLatency(String out) {
-        List<Long> ts = new ArrayList<Long>();
-        String[] lines = out.split("\n");
-        for (int i = 1; i < lines.length; i++) {
-            String[] c = lines[i].trim().split("\\s+");
-            if (c.length < 3) continue;
-            try {
-                long present = Long.parseLong(c[1]);
-                if (present <= 0 || present >= Long.MAX_VALUE / 2) present = Long.parseLong(c[0]);
-                if (present > 0 && present < Long.MAX_VALUE / 2) ts.add(present);
-            } catch (NumberFormatException ignored) { }
+    private static long[] tsBuf = new long[256];
+
+    /** {framesInLastSecond, lastTimestamp} or null if the dump has no frame data. No boxing: called every second. */
+    static synchronized long[] parseLatency(String out) {
+        long[] ts = tsBuf;
+        int n = 0, len = out.length(), pos = out.indexOf('\n');   // first line = refresh period
+        while (pos >= 0 && pos < len) {
+            int end = out.indexOf('\n', pos + 1);
+            if (end < 0) end = len;
+            long a = -1, b = -1;
+            int col = 0, i = pos + 1;
+            while (i < end && col < 2) {
+                while (i < end && out.charAt(i) <= ' ') i++;
+                int st = i;
+                long v = 0;
+                boolean num = i < end;
+                while (i < end && out.charAt(i) > ' ') {
+                    char ch = out.charAt(i);
+                    if (ch < '0' || ch > '9') num = false; else v = v >= (Long.MAX_VALUE - 9) / 10 ? Long.MAX_VALUE : v * 10 + (ch - '0');   // saturate: huge = "pending"
+                    i++;
+                }
+                if (i == st) break;
+                if (col == 0) a = num ? v : -1; else b = num ? v : -1;
+                col++;
+            }
+            long present = (b > 0 && b < Long.MAX_VALUE / 2) ? b : a;
+            if (col >= 2 && present > 0 && present < Long.MAX_VALUE / 2 && n < ts.length) ts[n++] = present;
+            pos = end;
+            if (end >= len) break;
         }
-        if (ts.size() < 2) return null;
-        Collections.sort(ts);
-        long last = ts.get(ts.size() - 1);
-        long n = 0, prev = -1, first = -1;
-        for (long t : ts) {
-            if (t > last - 1_000_000_000L && t != prev) { n++; if (first < 0) first = t; }
+        if (n < 2) return null;
+        java.util.Arrays.sort(ts, 0, n);
+        long last = ts[n - 1];
+        long frames = 0, prev = -1, first = -1;
+        for (int k = 0; k < n; k++) {
+            long t = ts[k];
+            if (t > last - 1_000_000_000L && t != prev) { frames++; if (first < 0) first = t; }
             prev = t;
         }
-        if (n < 2 || last <= first) return new long[]{n, last};
-        return new long[]{Math.round((n - 1) * 1e9 / (last - first)), last};
+        if (frames < 2 || last <= first) return new long[]{frames, last};
+        return new long[]{Math.round((frames - 1) * 1e9 / (last - first)), last};
     }
 
     // ---------- method 2 ----------
@@ -103,11 +121,11 @@ final class FpsReader {
     private int timestats() {
         long now = System.currentTimeMillis();
         if (tsClearedAt == 0) {
-            Sh.run("dumpsys SurfaceFlinger --timestats -enable; dumpsys SurfaceFlinger --timestats -clear");
+            Sh.FPS.run("dumpsys SurfaceFlinger --timestats -enable; dumpsys SurfaceFlinger --timestats -clear", 5000);
             tsClearedAt = System.currentTimeMillis();
             return -1;
         }
-        String out = Sh.run("dumpsys SurfaceFlinger --timestats -dump; dumpsys SurfaceFlinger --timestats -clear");
+        String out = Sh.FPS.run("dumpsys SurfaceFlinger --timestats -dump; dumpsys SurfaceFlinger --timestats -clear", 5000);
         long elapsed = now - tsClearedAt;
         tsClearedAt = System.currentTimeMillis();
         long frames = maxFrames(out, pkg);

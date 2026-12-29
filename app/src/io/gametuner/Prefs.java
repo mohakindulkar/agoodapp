@@ -83,10 +83,4 @@ public final class Prefs {
     public boolean docked() { return p.getBoolean("dock", false); }
     public void docked(boolean v) { p.edit().putBoolean("dock", v).apply(); }
 
-    public boolean haptics() { return p.getBoolean("haptics", false); }
-    public void haptics(boolean v) { p.edit().putBoolean("haptics", v).apply(); }
-
-    /** true = Material You colors from the wallpaper, false = fixed Expressive palette. */
-    public boolean dynamicColor() { return p.getBoolean("dyn", true); }
-    public void dynamicColor(boolean v) { p.edit().putBoolean("dyn", v).apply(); }
 }

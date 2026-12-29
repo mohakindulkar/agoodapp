@@ -234,7 +234,7 @@ public final class Boost {
             if (pkg.equals(foreground)) continue;
             cmd.append("pidof ").append(Sh.q(pkg)).append(" >/dev/null && am force-stop ").append(Sh.q(pkg)).append(";");
         }
-        if (cmd.length() > 0) Sh.run(cmd.toString() + "true");
+        if (cmd.length() > 0) Sh.MON.run(cmd.toString() + "true", 10_000);
     }
 
     /** Lets blocked apps run in the background again. Safe to call any time. */
@@ -329,7 +329,7 @@ public final class Boost {
         if (saved.isEmpty()) return;
         String[] v = saved.split(",", -1);
         if (v.length > 2 && "1".equals(v[2])) return;   // the user had Data Saver on anyway
-        Sh.run("cmd netpolicy set restrict-background " + onScreen, 10_000);
+        Sh.MON.run("cmd netpolicy set restrict-background " + onScreen, 10_000);
     }
 
     /** Lets Wi-Fi scan again (needed to reconnect if the connection drops mid-game). */

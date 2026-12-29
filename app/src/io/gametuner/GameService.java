@@ -140,7 +140,7 @@ public class GameService extends Service {
         fpsText = new TextView(this);
         fpsText.setTextColor(0xFF7CFFA0);
         fpsText.setTextSize(13);
-        fpsText.setTypeface(Fonts.cal(this));
+        fpsText.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         fpsText.setIncludeFontPadding(false);
         fpsText.setMinWidth(dp(22));
         fpsText.setPadding(0, dp(4), dp(2), dp(4));
@@ -359,7 +359,7 @@ public class GameService extends Service {
 
 
     private boolean gameAlive() {
-        return !Sh.run("pidof " + Sh.q(game)).trim().isEmpty();
+        return !Sh.MON.run("pidof " + Sh.q(game), 5000).trim().isEmpty();
     }
 
     private void monitor() {
@@ -404,7 +404,7 @@ public class GameService extends Service {
                 lastHeal = now;
                 syncWide();
             }
-            try { Thread.sleep(400); } catch (InterruptedException e) { break; }
+            try { Thread.sleep(600); } catch (InterruptedException e) { break; }
         }
         ui.post(new Runnable() { public void run() { stopAll(); } });
     }
@@ -427,6 +427,7 @@ public class GameService extends Service {
             sleep(1000);
         }
         reader.stop();
+        Sh.FPS.close();
     }
 
     private void setFps(final String s) {
@@ -488,6 +489,7 @@ public class GameService extends Service {
                     Boost.unblockApps(GameService.this);
                     Boost.netRestore(GameService.this);
                     MonsterMode.restore(GameService.this);
+                    Sh.MON.close();
                     if (prefs != null && prefs.clean() && Sh.ready()) {
                         long[] r = Boost.cleanApps(GameService.this, logger);
                         final long d = r[1] - r[0];

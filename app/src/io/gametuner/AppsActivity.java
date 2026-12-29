@@ -254,12 +254,8 @@ public class AppsActivity extends Activity {
             h.seg[k].setTextColor(fg);
             h.seg[k].setText((k == s ? "✓ " : "") + NAMES[k]);
             h.seg[k].setTextSize(k == s ? 11.5f : 12.5f);
-            if (animate && (k == s || k == before)) {
-                int from = k == before ? currentColor(h.segBg[k], u.surfaceContainerHighest) : u.surfaceContainerHighest;
-                Ui.animateColor(h.seg[k], h.segBg[k], from, bg, 220);
-            } else {
-                h.segBg[k].setColor(bg);
-            }
+            h.segBg[k].setColor(bg);
+            h.seg[k].invalidate();
             h.seg[k].setTag(bg);
         }
     }

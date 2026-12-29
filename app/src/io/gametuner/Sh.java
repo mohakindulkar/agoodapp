@@ -83,4 +83,86 @@ public final class Sh {
     public static String q(String s) {
         return "'" + s.replace("'", "'\\''") + "'";
     }
+
+    // ---------------- persistent shell for frequent commands ----------------
+
+    /** For the game session's hot path: the FPS reader and the monitor each keep one shell alive. */
+    static final Session FPS = new Session(), MON = new Session();
+
+    static void closeSessions() { FPS.close(); MON.close(); }
+
+    /**
+     * One long-lived "sh" fed commands over stdin, instead of starting a new process (plus Shizuku's
+     * plumbing) for every call. Output ends at a unique marker line. A command that hangs past its
+     * time limit gets the shell killed; the next call starts a fresh one.
+     */
+    static final class Session {
+        private Process p;
+        private java.io.OutputStream in;
+        private BufferedReader out;
+        private int seq;
+        private volatile long deadline;   // 0 = idle
+        private Thread watchdog;
+
+        synchronized String run(String cmd, long timeoutMs) {
+            try {
+                if (p == null) start();
+                String mark = "__ZT" + (++seq) + "__";
+                in.write(("{ " + cmd + " ; } 2>&1; echo " + mark + "\n").getBytes());
+                in.flush();
+                deadline = System.currentTimeMillis() + timeoutMs;
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = out.readLine()) != null) {
+                    if (line.endsWith(mark)) {
+                        sb.append(line, 0, line.length() - mark.length());
+                        deadline = 0;
+                        return sb.toString().trim();
+                    }
+                    sb.append(line).append('\n');
+                }
+                deadline = 0;
+                kill();
+                return sb.toString().trim();
+            } catch (Throwable t) {
+                deadline = 0;
+                kill();
+                return "ERROR: " + t;
+            }
+        }
+
+        private void start() throws Exception {
+            p = spawn("sh");
+            in = p.getOutputStream();
+            out = new BufferedReader(new InputStreamReader(p.getInputStream()));
+            if (watchdog == null) {
+                watchdog = new Thread(new Runnable() {
+                    public void run() {
+                        while (true) {
+                            try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+                            long d = deadline;
+                            if (d != 0 && System.currentTimeMillis() > d) {
+                                Process q = p;
+                                if (q != null) try { q.destroy(); } catch (Throwable ignored) { }
+                            }
+                        }
+                    }
+                }, "sh-watchdog");
+                watchdog.setDaemon(true);
+                watchdog.start();
+            }
+        }
+
+        private void kill() {
+            if (p != null) try { p.destroy(); } catch (Throwable ignored) { }
+            p = null;
+            in = null;
+            out = null;
+        }
+
+        void close() {
+            synchronized (this) { kill(); }
+            if (watchdog != null) { watchdog.interrupt(); watchdog = null; }
+        }
+    }
 }
